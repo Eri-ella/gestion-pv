@@ -74,44 +74,6 @@
                 </ul>
             </div>
 
-            {{-- Partage par lien temporaire --}}
-            @if ($u->aRole('administrateur', 'chef_departement', 'agent_scolarite'))
-                <div class="rounded-xl border border-slate-200 bg-white p-5">
-                    <h2 class="mb-3 font-semibold">Lien de partage</h2>
-                    <form method="POST" action="{{ route('pvs.liens.store', $pv) }}" class="flex items-end gap-2">
-                        @csrf
-                        <div class="flex-1">
-                            <x-input-label for="duree" value="Durée de validité" />
-                            <x-select id="duree" name="duree" class="mt-1 w-full">
-                                <option value="24">24 heures</option>
-                                <option value="72">3 jours</option>
-                                <option value="168">7 jours</option>
-                            </x-select>
-                        </div>
-                        <x-btn>Générer</x-btn>
-                    </form>
-
-                    <ul class="mt-4 space-y-2 text-xs">
-                        @forelse ($pv->liens as $l)
-                            <li class="rounded-md bg-slate-50 p-2" x-data="{ ok: false }">
-                                <p class="break-all text-slate-600">{{ route('partage.show', $l->token) }}</p>
-                                <div class="mt-1 flex items-center justify-between">
-                                    <span class="{{ $l->estValide() ? 'text-emerald-700' : 'text-red-600' }}">
-                                        {{ $l->estValide() ? 'Expire le ' . $l->expire_le->format('d/m/Y H:i') : 'Expiré' }}
-                                    </span>
-                                    @if ($l->estValide())
-                                        <button type="button" class="text-indigo-600 hover:underline"
-                                            @click="navigator.clipboard.writeText('{{ route('partage.show', $l->token) }}'); ok = true; setTimeout(() => ok = false, 1500)"
-                                            x-text="ok ? 'Copié' : 'Copier'"></button>
-                                    @endif
-                                </div>
-                            </li>
-                        @empty
-                            <li class="text-slate-500">Aucun lien généré.</li>
-                        @endforelse
-                    </ul>
-                </div>
-            @endif
         </div>
 
         {{-- Colonne droite : aperçu du scan --}}
