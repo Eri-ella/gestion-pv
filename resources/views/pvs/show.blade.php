@@ -15,13 +15,13 @@
             <x-btn variant="secondary" :href="route('pvs.import', $pv)">Importer les résultats</x-btn>
         @endif
 
-        @if ($u->aRole('administrateur', 'direction') && $pv->statut === 'brouillon')
+        @if ($u->aRole('administrateur', 'chef_departement') && $pv->statut === 'brouillon')
             <form method="POST" action="{{ route('pvs.valider', $pv) }}" onsubmit="return confirm('Valider ce PV ?')">
                 @csrf <x-btn>Valider</x-btn>
             </form>
         @endif
 
-        @if ($u->aRole('administrateur', 'direction') && $pv->statut === 'valide')
+        @if ($u->aRole('administrateur', 'chef_departement') && $pv->statut === 'valide')
             <form method="POST" action="{{ route('pvs.archiver', $pv) }}" onsubmit="return confirm('Archiver ce PV ?')">
                 @csrf <x-btn variant="secondary">Archiver</x-btn>
             </form>
@@ -71,7 +71,7 @@
             </div>
 
             {{-- Partage par lien temporaire --}}
-            @if ($u->aRole('administrateur', 'direction', 'agent_scolarite'))
+            @if ($u->aRole('administrateur', 'chef_departement', 'agent_scolarite'))
                 <div class="rounded-xl border border-slate-200 bg-white p-5">
                     <h2 class="mb-3 font-semibold">Lien de partage</h2>
                     <form method="POST" action="{{ route('pvs.liens.store', $pv) }}" class="flex items-end gap-2">
