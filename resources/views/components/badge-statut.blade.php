@@ -1,7 +1,7 @@
 @props(['statut'])
 @php
     $map = [
-        'brouillon' => ['Brouillon', 'bg-amber-100 text-amber-800'],
+        'brouillon' => ['En cours', 'bg-amber-100 text-amber-800'],
         'valide' => ['Validé', 'bg-emerald-100 text-emerald-800'],
         'archive' => ['Archivé', 'bg-slate-200 text-slate-700'],
     ];
