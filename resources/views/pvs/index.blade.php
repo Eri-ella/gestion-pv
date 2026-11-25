@@ -36,23 +36,6 @@
                 </x-select>
             </div>
             <div>
-                <x-input-label for="semestre_id" value="Semestre" />
-                <x-select id="semestre_id" name="semestre_id" class="mt-1 w-full">
-                    <option value="">Tous</option>
-                    @foreach ($semestres as $s)
-                        <option value="{{ $s->id }}" @selected(request('semestre_id') == $s->id)>{{ $s->code }}</option>
-                    @endforeach
-                </x-select>
-            </div>
-            <div>
-                <x-input-label for="session" value="Session" />
-                <x-select id="session" name="session" class="mt-1 w-full">
-                    <option value="">Toutes</option>
-                    <option value="normale" @selected(request('session') === 'normale')>Normale</option>
-                    <option value="rattrapage" @selected(request('session') === 'rattrapage')>Rattrapage</option>
-                </x-select>
-            </div>
-            <div>
                 <x-input-label for="decision" value="Décision" />
                 <x-select id="decision" name="decision" class="mt-1 w-full">
                     <option value="">Toutes</option>
@@ -89,8 +72,9 @@
             <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
                 <tr>
                     <th class="px-4 py-3">Référence</th>
-                    <th class="px-4 py-3">Promotion</th>
-                    <th class="px-4 py-3">Session</th>
+                    <th class="px-4 py-3">Année</th>
+                    <th class="px-4 py-3">Filière</th>
+                    <th class="px-4 py-3">Niveau</th>
                     <th class="px-4 py-3">Date</th>
                     <th class="px-4 py-3">Statut</th>
                     <th class="px-4 py-3"></th>
@@ -100,8 +84,9 @@
                 @forelse ($pvs as $pv)
                     <tr class="hover:bg-slate-50">
                         <td class="px-4 py-3 font-medium">{{ $pv->reference }}</td>
-                        <td class="px-4 py-3">{{ $pv->promotion->libelle }}</td>
-                        <td class="px-4 py-3 capitalize">{{ $pv->session }}</td>
+                        <td class="px-4 py-3">{{ $pv->annee->libelle }}</td>
+                        <td class="px-4 py-3">{{ $pv->filiere->code }}</td>
+                        <td class="px-4 py-3">{{ $pv->niveau->code }}</td>
                         <td class="px-4 py-3">{{ $pv->date_deliberation->format('d/m/Y') }}</td>
                         <td class="px-4 py-3"><x-badge-statut :statut="$pv->statut" /></td>
                         <td class="px-4 py-3 text-right"><a href="{{ route('pvs.show', $pv) }}"
@@ -109,7 +94,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-10 text-center text-slate-500">Aucun PV ne correspond à la recherche.
+                        <td colspan="7" class="px-4 py-10 text-center text-slate-500">Aucun PV ne correspond à la recherche.
                         </td>
                     </tr>
                 @endforelse

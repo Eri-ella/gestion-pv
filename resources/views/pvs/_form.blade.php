@@ -22,13 +22,6 @@
             <x-input-error :messages="$errors->get('promotion_id')" class="mt-1" />
         </div>
         <div>
-            <x-input-label for="session" value="Session" />
-            <x-select id="session" name="session" class="mt-1 w-full" required>
-                <option value="normale" @selected(old('session', $pv?->session) === 'normale')>Normale</option>
-                <option value="rattrapage" @selected(old('session', $pv?->session) === 'rattrapage')>Rattrapage</option>
-            </x-select>
-        </div>
-        <div>
             <x-input-label for="date_deliberation" value="Date de délibération" />
             <x-text-input id="date_deliberation" type="date" name="date_deliberation" class="mt-1 w-full"
                 :value="old('date_deliberation', $pv?->date_deliberation?->format('Y-m-d'))" required />

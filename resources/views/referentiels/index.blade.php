@@ -6,7 +6,6 @@
             'annees' => ['Années académiques', $annees, [['libelle', 'Libellé (2025-2026)', 'text'], ['date_debut', 'Début', 'date'], ['date_fin', 'Fin', 'date']]],
             'filieres' => ['Filières', $filieres, [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']]],
             'niveaux' => ['Niveaux', $niveaux, [['code', 'Code (L1, M2…)', 'text'], ['libelle', 'Libellé', 'text']]],
-            'semestres' => ['Semestres', $semestres, [['code', 'Code (S1…)', 'text'], ['libelle', 'Libellé', 'text']]],
         ];
     @endphp
 

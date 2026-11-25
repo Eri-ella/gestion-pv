@@ -2,9 +2,8 @@
     <x-slot name="header">{{ $etudiant->nom }} {{ $etudiant->prenoms }}</x-slot>
 
     @php
-        // Même filière + niveau + semestre sur plusieurs années = redoublement
-        $cle = fn($r) => $r->pv->promotion->filiere_id . '-' . $r->pv->promotion->niveau_id . '-' . $r->pv->promotion->semestre_id;
-        $repetes = $resultats->groupBy($cle)->filter(fn($g) => $g->pluck('pv.promotion.annee_id')->unique()->count() > 1)->keys();
+        $cle = fn($r) => $r->pv->filiere->id . '-' . $r->pv->niveau->id;
+        $repetes = $resultats->groupBy($cle)->filter(fn($g) => $g->pluck('pv.annee.id')->unique()->count() > 1)->keys();
         $total = $resultats->count();
         $admis = $resultats->where('decision', 'admis')->count();
     @endphp
@@ -22,8 +21,6 @@
                     <th class="px-4 py-3">Année</th>
                     <th class="px-4 py-3">Filière</th>
                     <th class="px-4 py-3">Niveau</th>
-                    <th class="px-4 py-3">Semestre</th>
-                    <th class="px-4 py-3">Session</th>
                     <th class="px-4 py-3 text-right">Moyenne</th>
                     <th class="px-4 py-3">Décision</th>
                     <th class="px-4 py-3"></th>
@@ -31,19 +28,16 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
                 @forelse ($resultats as $r)
-                    @php $p = $r->pv->promotion; @endphp
                     <tr>
-                        <td class="px-4 py-3">{{ $p->annee->libelle }}</td>
-                        <td class="px-4 py-3">{{ $p->filiere->code }}</td>
+                        <td class="px-4 py-3">{{ $r->pv->annee->libelle }}</td>
+                        <td class="px-4 py-3">{{ $r->pv->filiere->code }}</td>
                         <td class="px-4 py-3">
-                            {{ $p->niveau->code }}
+                            {{ $r->pv->niveau->code }}
                             @if ($repetes->contains($cle($r)))
                                 <span
                                     class="ml-1 rounded bg-orange-100 px-1.5 py-0.5 text-xs text-orange-800">Redoublement</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3">{{ $p->semestre->code }}</td>
-                        <td class="px-4 py-3 capitalize">{{ $r->pv->session }}</td>
                         <td class="px-4 py-3 text-right">
                             {{ $r->moyenne !== null ? number_format($r->moyenne, 2, ',', ' ') : '—' }}</td>
                         <td class="px-4 py-3"><x-badge-decision :decision="$r->decision" /></td>
@@ -52,7 +46,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="px-4 py-10 text-center text-slate-500">Cet étudiant n'apparaît dans aucun PV.
+                        <td colspan="6" class="px-4 py-10 text-center text-slate-500">Cet étudiant n'apparaît dans aucun PV.
                         </td>
                     </tr>
                 @endforelse

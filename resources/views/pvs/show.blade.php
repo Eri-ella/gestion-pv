@@ -39,8 +39,12 @@
                         <dd class="font-medium">{{ $pv->promotion->libelle }}</dd>
                     </div>
                     <div>
-                        <dt class="text-slate-500">Session</dt>
-                        <dd class="font-medium capitalize">{{ $pv->session }}</dd>
+                        <dt class="text-slate-500">Année</dt>
+                        <dd class="font-medium">{{ $pv->annee->libelle }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">Filière et niveau</dt>
+                        <dd class="font-medium">{{ $pv->filiere->code }} · {{ $pv->niveau->code }}</dd>
                     </div>
                     <div>
                         <dt class="text-slate-500">Date de délibération</dt>
