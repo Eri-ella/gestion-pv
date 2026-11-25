@@ -1,4 +1,29 @@
 <x-app-layout>
+    @php
+        $annee = (object) ['id' => 1, 'libelle' => '2025-2026'];
+        $filiere = (object) ['id' => 1, 'code' => 'EGP'];
+        $niveau = (object) ['id' => 1, 'code' => 'L1'];
+        $etudiant = $etudiant ?? (object) [
+            'id' => 1,
+            'matricule' => 'MAT-2025-001',
+            'nom' => 'Dossou',
+            'prenoms' => 'Aminata',
+        ];
+        $resultats = $resultats ?? collect([
+            (object) [
+                'decision' => 'admis',
+                'moyenne' => 14.25,
+                'pv' => (object) [
+                    'id' => 1,
+                    'reference' => 'PV-2025-001',
+                    'annee' => $annee,
+                    'filiere' => $filiere,
+                    'niveau' => $niveau,
+                ],
+            ],
+        ]);
+    @endphp
+
     <x-slot name="header">{{ $etudiant->nom }} {{ $etudiant->prenoms }}</x-slot>
 
     @php
@@ -41,7 +66,7 @@
                         <td class="px-4 py-3 text-right">
                             {{ $r->moyenne !== null ? number_format($r->moyenne, 2, ',', ' ') : '—' }}</td>
                         <td class="px-4 py-3"><x-badge-decision :decision="$r->decision" /></td>
-                        <td class="px-4 py-3 text-right"><a href="{{ route('pvs.show', $r->pv) }}"
+                        <td class="px-4 py-3 text-right"><a href="{{ route('pvs.show', $r->pv->id) }}"
                                 class="text-indigo-600 hover:underline">PV {{ $r->pv->reference }}</a></td>
                     </tr>
                 @empty

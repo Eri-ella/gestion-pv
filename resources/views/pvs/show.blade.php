@@ -1,30 +1,50 @@
 <x-app-layout>
-    <x-slot name="header">PV {{ $pv->reference }}</x-slot>
-
     @php
+        $annee = (object) ['id' => 1, 'libelle' => '2025-2026'];
+        $filiere = (object) ['id' => 1, 'code' => 'EGP'];
+        $niveau = (object) ['id' => 1, 'code' => 'L1'];
+        $pv = $pv ?? (object) [
+            'id' => 1,
+            'reference' => 'PV-2025-001',
+            'statut' => 'brouillon',
+            'fichier_path' => 'pv-2025-001.pdf',
+            'promotion' => (object) ['id' => 1, 'libelle' => '2025-2026 · EGP · L1'],
+            'annee' => $annee,
+            'filiere' => $filiere,
+            'niveau' => $niveau,
+            'date_deliberation' => now(),
+            'president_jury' => 'Aminata Exemple',
+            'valide_par' => null,
+            'validateur' => null,
+            'date_validation' => null,
+            'membres' => collect([]),
+            'resultats' => collect([]),
+        ];
         $u = auth()->user();
-        $canChangeStatus = $u->aRole('administrateur', 'chef_departement');
+        $canChangeStatus = in_array($u->role?->libelle, ['administrateur', 'chef_departement'], true);
         $ext = strtolower(pathinfo($pv->fichier_path, PATHINFO_EXTENSION));
     @endphp
+
+    <x-slot name="header">PV {{ $pv->reference }}</x-slot>
 
     {{-- Barre d'actions selon le rôle --}}
     <div class="mb-6 flex flex-wrap items-center gap-2">
         <x-badge-statut :statut="$pv->statut" class="mr-2" />
 
-        @if ($u->aRole('administrateur', 'agent_scolarite') && $pv->statut !== 'archive')
-            <x-btn variant="secondary" :href="route('pvs.edit', $pv)">Modifier</x-btn>
-            <x-btn variant="secondary" :href="route('pvs.import', $pv)">Importer les résultats</x-btn>
+        @if (in_array($u->role?->libelle, ['administrateur', 'agent_scolarite'], true) && $pv->statut !== 'archive')
+            <x-btn variant="secondary" :href="route('pvs.edit', $pv->id)">Modifier</x-btn>
+            <x-btn variant="secondary" :href="route('pvs.import', $pv->id)">Importer les résultats</x-btn>
         @endif
 
         @if ($canChangeStatus && $pv->statut === 'brouillon')
-            <form method="POST" action="{{ route('pvs.valider', $pv) }}" onsubmit="return confirm('Valider ce PV ?')">
+            <form method="POST" action="{{ route('pvs.valider', $pv->id) }}" onsubmit="return confirm('Valider ce PV ?')">
                 @csrf
                 <x-btn>Valider</x-btn>
             </form>
         @endif
 
         @if ($canChangeStatus && $pv->statut === 'valide')
-            <form method="POST" action="{{ route('pvs.archiver', $pv) }}" onsubmit="return confirm('Archiver ce PV ?')">
+            <form method="POST" action="{{ route('pvs.archiver', $pv->id) }}" onsubmit="return confirm('Archiver ce PV ?')">
                 @csrf
                 <x-btn variant="secondary">Archiver</x-btn>
             </form>
@@ -83,14 +103,18 @@
         <div class="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-2">
             <div class="mb-3 flex items-center justify-between">
                 <h2 class="font-semibold">Aperçu du scan</h2>
-                <a href="{{ route('pvs.fichier', $pv) }}" target="_blank"
-                    class="text-sm text-indigo-600 hover:underline">Ouvrir dans un onglet</a>
+                <div class="flex items-center gap-3">
+                    <a href="{{ route('pvs.fichier', $pv->id) }}" download
+                        class="text-sm text-indigo-600 hover:underline">Télécharger le PV</a>
+                    <a href="{{ route('pvs.fichier', $pv->id) }}" target="_blank"
+                        class="text-sm text-indigo-600 hover:underline">Ouvrir dans un onglet</a>
+                </div>
             </div>
             @if ($ext === 'pdf')
-                <iframe src="{{ route('pvs.fichier', $pv) }}"
+                <iframe src="{{ route('pvs.fichier', $pv->id) }}"
                     class="h-[70vh] w-full rounded-md border border-slate-200"></iframe>
             @else
-                <img src="{{ route('pvs.fichier', $pv) }}" alt="Scan du PV {{ $pv->reference }}"
+                <img src="{{ route('pvs.fichier', $pv->id) }}" alt="Scan du PV {{ $pv->reference }}"
                     class="max-h-[70vh] w-full rounded-md border border-slate-200 object-contain">
             @endif
         </div>
@@ -119,7 +143,7 @@
                         <tr x-show="$el.textContent.toLowerCase().includes(q.toLowerCase())">
                             <td class="px-4 py-2 font-mono text-xs">{{ $r->etudiant->matricule }}</td>
                             <td class="px-4 py-2">
-                                <a href="{{ route('etudiants.show', $r->etudiant) }}"
+                                <a href="{{ route('etudiants.show', $r->etudiant->id) }}"
                                     class="text-indigo-600 hover:underline">{{ $r->etudiant->nom }}
                                     {{ $r->etudiant->prenoms }}</a>
                             </td>

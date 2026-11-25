@@ -1,5 +1,5 @@
 @php
-    $u = auth()->user();
+    $role = auth()->user()->role?->libelle;
     $tous = ['administrateur', 'chef_departement', 'agent_scolarite'];
     $menu = [
         ['Tableau de bord', 'dashboard', 'dashboard', $tous],
@@ -19,7 +19,7 @@
     </div>
     <nav class="space-y-1 p-3">
         @foreach ($menu as [$label, $route, $actif, $roles])
-            @if ($u->aRole(...$roles))
+            @if (in_array($role, $roles, true))
                 <a href="{{ route($route) }}"
                     class="block rounded-md px-3 py-2 text-sm font-medium transition
                                   {{ request()->routeIs($actif) ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white' }}">

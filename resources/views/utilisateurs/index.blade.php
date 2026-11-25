@@ -116,7 +116,7 @@
                         </td>
                         <td class="px-4 py-3 text-right">
                             @if ($user->id !== auth()->id())
-                                <form method="POST" action="{{ route('utilisateurs.toggle', $user) }}">
+                                <form method="POST" action="{{ route('utilisateurs.toggle', $user->id) }}">
                                     @csrf
                                     @method('PATCH')
                                     <x-btn variant="secondary">{{ $user->actif ? 'Désactiver' : 'Activer' }}</x-btn>

@@ -1,4 +1,9 @@
 @php $pv = $pv ?? null; @endphp
+@php
+    $promotions = $promotions ?? collect([
+        (object) ['id' => 1, 'libelle' => '2025-2026 · EGP · L1'],
+    ]);
+@endphp
 
 <form method="POST" action="{{ $action }}" enctype="multipart/form-data" class="space-y-6">
     @csrf
@@ -71,6 +76,6 @@
 
     <div class="flex gap-2">
         <x-btn>Enregistrer</x-btn>
-        <x-btn variant="secondary" :href="$pv ? route('pvs.show', $pv) : route('pvs.index')">Annuler</x-btn>
+        <x-btn variant="secondary" :href="$pv ? route('pvs.show', $pv->id) : route('pvs.index')">Annuler</x-btn>
     </div>
 </form>

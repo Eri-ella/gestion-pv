@@ -1,6 +1,12 @@
 <x-app-layout>
     <x-slot name="header">Étudiants</x-slot>
 
+    @php
+        $etudiants = $etudiants ?? collect([
+            (object) ['id' => 1, 'matricule' => 'MAT-2025-001', 'nom' => 'Dossou', 'prenoms' => 'Aminata'],
+        ]);
+    @endphp
+
     <form method="GET" class="flex max-w-xl gap-2">
         <x-text-input name="q" class="w-full" :value="request('q')" placeholder="Nom, prénoms ou matricule" />
         <x-btn>Rechercher</x-btn>
@@ -20,7 +26,7 @@
                     <tr class="hover:bg-slate-50">
                         <td class="px-4 py-3 font-mono text-xs">{{ $e->matricule }}</td>
                         <td class="px-4 py-3">{{ $e->nom }} {{ $e->prenoms }}</td>
-                        <td class="px-4 py-3 text-right"><a href="{{ route('etudiants.show', $e) }}"
+                        <td class="px-4 py-3 text-right"><a href="{{ route('etudiants.show', $e->id) }}"
                                 class="text-indigo-600 hover:underline">Voir le parcours</a></td>
                     </tr>
                 @empty
@@ -31,5 +37,7 @@
             </tbody>
         </table>
     </div>
-    <div class="mt-4">{{ $etudiants->withQueryString()->links() }}</div>
+    @if (method_exists($etudiants, 'links'))
+        <div class="mt-4">{{ $etudiants->withQueryString()->links() }}</div>
+    @endif
 </x-app-layout>

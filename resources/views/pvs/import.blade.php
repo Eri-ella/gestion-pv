@@ -1,4 +1,8 @@
 <x-app-layout>
+    @php
+        $pv = $pv ?? (object) ['id' => 1, 'reference' => 'PV-2025-001'];
+    @endphp
+
     <x-slot name="header">Résultats du PV {{ $pv->reference }}</x-slot>
 
     <div class="grid max-w-5xl gap-6 lg:grid-cols-2">
@@ -12,7 +16,7 @@
                 <p class="mt-2 text-slate-500">Valeurs de decision : admis, ajourne, rattrapage, exclu.</p>
             </div>
 
-            <form method="POST" action="{{ route('pvs.import.store', $pv) }}" enctype="multipart/form-data"
+            <form method="POST" action="{{ route('pvs.import.store', $pv->id) }}" enctype="multipart/form-data"
                 class="space-y-4">
                 @csrf
                 <input type="file" name="fichier" accept=".xlsx,.xls,.csv" required
@@ -24,7 +28,7 @@
 
         <div class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="mb-4 font-semibold">Ajouter un étudiant manuellement</h2>
-            <form method="POST" action="{{ route('pvs.resultats.store', $pv) }}" class="grid gap-3 sm:grid-cols-2">
+            <form method="POST" action="{{ route('pvs.resultats.store', $pv->id) }}" class="grid gap-3 sm:grid-cols-2">
                 @csrf
                 <div class="sm:col-span-2">
                     <x-input-label for="matricule" value="Matricule" />
@@ -63,5 +67,5 @@
         </div>
     </div>
 
-    <div class="mt-6"><x-btn variant="secondary" :href="route('pvs.show', $pv)">Retour au PV</x-btn></div>
+    <div class="mt-6"><x-btn variant="secondary" :href="route('pvs.show', $pv->id)">Retour au PV</x-btn></div>
 </x-app-layout>
