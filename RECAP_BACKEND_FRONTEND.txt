@@ -1,0 +1,321 @@
+RECAPITULATIF FRONTEND POUR L'EQUIPE BACKEND
+Projet : Gestion et recherche des PV de délibération (ENEAM)
+Branche de travail : feat/frontend
+Dernière mise à jour : 25 novembre 2026
+
+OBJECTIF DU DOCUMENT
+Ce document décrit les adaptations déjà réalisées dans les vues et les tâches qui
+restent à prendre en charge côté backend. Les vues ont été préparées en fonction
+du contrat de routes et de données communiqué par l'équipe. Elles ne remplacent
+pas l'implémentation serveur.
+
+1. PERIMETRE ET ETAT DU TRAVAIL
+
+Le travail effectué concerne principalement les vues Blade, les composants
+frontend, l'intégration Alpine/Tailwind et la préparation des vues aux noms de
+routes et de données attendus.
+
+Aucun contrôleur, modèle, migration ou fichier routes/web.php n'a été modifié dans
+les changements résumés ici. La logique métier, les validations serveur, les
+autorisations, la persistance et les routes métier sont donc à fournir ou à
+confirmer côté backend.
+
+Les commits ont été faits sur feat/frontend. Aucun merge vers main n'a été
+effectué. Le changement déjà présent dans .env.example n'a pas été inclus dans
+les commits frontend.
+
+2. TRAVAUX FRONTEND REALISES
+
+2.1 Connexion et composants Blade
+- Laravel Breeze est présent dans les dépendances du projet.
+- Une vue de connexion Blade adaptée au design existant a été ajoutée :
+  resources/views/auth/login.blade.php.
+- Les composants Blade nécessaires aux formulaires Breeze ont été ajoutés ou
+  adaptés sans remplacer les layouts existants :
+  components/app-layout, input-label, text-input et input-error.
+- Alpine est démarré par resources/js/app.js et sa dépendance est verrouillée
+  dans package-lock.json.
+- Les liens de connexion/déconnexion utilisent les noms de routes attendus.
+- Le scaffolding Breeze complet n'a pas été exécuté : il risquait de remplacer
+  les layouts ou de modifier routes/web.php, qui était hors périmètre.
+
+2.2 Rôles et navigation
+- Les trois rôles de l'interface sont administrateur, chef_departement et
+  agent_scolarite.
+- Les libellés/références obsolètes « enseignant » et « direction » ont été
+  retirés des vues concernées.
+- Le Journal, les Référentiels et les Utilisateurs sont affichés dans la
+  navigation uniquement pour l'administrateur.
+- Les actions de changement de statut d'un PV sont affichées à
+  administrateur et chef_departement.
+- L'interface lit le rôle via role.libelle. Le backend doit fournir cette
+  relation ou adapter sa présentation de manière cohérente; ne pas supposer
+  l'existence d'une méthode aRole() dans le modèle User.
+- Ces conditions d'affichage sont de l'ergonomie, pas une autorisation :
+  toutes les permissions doivent être contrôlées côté serveur.
+
+2.3 Statuts
+- Les statuts fonctionnels attendus sont brouillon, valide et archive.
+- Le badge traduit brouillon par « En cours », valide par « Validé » et archive
+  par « Archivé ».
+- Sur la page de détail du PV, « Valider » envoie un POST vers pvs.valider et
+  « Archiver » un POST vers pvs.archiver. Les deux formulaires contiennent
+  @csrf.
+- Le backend doit vérifier le rôle, l'état courant et les transitions permises
+  indépendamment de l'affichage du bouton.
+
+2.4 PV annuel
+- Les formulaires, filtres et tableaux ne demandent/affichent plus de semestre
+  ni de session normale/rattrapage.
+- L'objet métier attendu est annuel : un PV par promotion (année + filière +
+  niveau).
+- La décision de résultat « Rattrapage » reste une décision d'étudiant; elle
+  n'est pas une session de PV.
+- Les filtres de la liste des PV sont les paramètres GET :
+  annee_id, filiere_id, niveau_id, statut, decision et q.
+- La liste utilise la pagination avec conservation des filtres dans la query
+  string (withQueryString()).
+
+2.5 Partage et fichiers
+- La vue resources/views/partage/show.blade.php et l'interface temporaire de
+  partage ont été supprimées.
+- Aucun bouton ni appel de vue ne doit dépendre des routes partage.show,
+  partage.fichier ou pvs.liens.store.
+- L'aperçu du fichier et le téléchargement restent disponibles sur la page du PV
+  à l'aide de pvs.fichier. Le lien d'ouverture et l'attribut download pointent
+  vers ce même endpoint.
+- Aucun endpoint d'export distinct n'a été trouvé dans les vues lors de leur
+  adaptation. Si l'export attendu est différent du téléchargement de pvs.fichier,
+  il faut préciser et implémenter son contrat côté backend/frontend.
+- Le backend doit servir le fichier avec les en-têtes adaptés (type MIME et
+  disposition inline/attachment) et appliquer les autorisations nécessaires.
+
+2.6 Référentiels et utilisateurs
+- La page Référentiels comporte un onglet Départements et un champ Département
+  pour rattacher une filière.
+- Les formulaires de référentiels utilisent referentiels.store avec le type et
+  referentiels.destroy avec le type et l'identifiant.
+- Le formulaire utilisateur inclut departement_id.
+- departement_id est requis dans l'interface lorsque le rôle sélectionné est
+  chef_departement; le backend doit appliquer la validation et la cohérence
+  référentielle en serveur.
+- Le frontend ne crée pas les tables, modèles ou relations : ceux-ci restent
+  dans le périmètre backend.
+
+2.7 Journal
+- resources/views/journal/index.blade.php est un tableau en lecture seule.
+- Colonnes attendues : date, utilisateur, action, cible, détails et IP.
+- Filtres : action et date; la pagination conserve les filtres.
+- Aucun bouton de modification ou suppression n'est présent.
+- Le backend doit fournir les événements paginés, les options du filtre action
+  et les attributs attendus par chaque ligne; voir la section « Contrat de
+  données » ci-dessous et vérifier les propriétés exactes au branchement.
+
+2.8 Données de démonstration et page d'accueil
+- Des tableaux/collections factices ont été ajoutés dans les vues Dashboard,
+  PV, Étudiants, Utilisateurs, Référentiels et Journal pour rendre l'interface
+  prévisualisable avant la disponibilité complète du backend.
+- Ces valeurs factices sont des fallbacks quand les variables attendues sont
+  absentes; elles ne sont pas des données métier persistées.
+- Les liens de la page d'accueil vérifient la disponibilité des routes
+  login/dashboard afin que l'accueil puisse fonctionner pendant l'intégration.
+- Dès que les contrôleurs transmettent les vraies données, vérifier que les
+  fallbacks ne masquent aucun défaut de contrat. Il est préférable que le
+  backend transmette explicitement toutes les données nécessaires.
+
+2.9 Corrections et outillage
+- Le dossier des vues Étudiants a été normalisé en minuscules (etudiants).
+- .vscode/settings.json ignore les directives CSS @source de Tailwind 4 que le
+  validateur CSS intégré signalait à tort comme inconnues.
+- Le manifeste de dépendances frontend a été verrouillé après l'ajout d'Alpine.
+- L'environnement de développement a été utilisé avec PHP 8.5; le PATH Windows
+  local pouvait encore sélectionner PHP 8.2 de XAMPP, il fallait alors appeler
+  explicitement le binaire PHP 8.5.
+
+3. CONTRAT DE ROUTES A FOURNIR/CONFIRMER
+
+Les noms ci-dessous sont le contrat demandé pour les vues. Respecter ces noms;
+ne pas renommer les routes pour les adapter aux vues.
+
+Authentification et accueil :
+- login
+- logout
+- dashboard
+
+PV :
+- pvs.index
+- pvs.create
+- pvs.store
+- pvs.show
+- pvs.edit
+- pvs.update
+- pvs.valider (POST)
+- pvs.archiver (POST)
+- pvs.fichier
+- pvs.import (affichage du formulaire d'import)
+- pvs.import.store (POST, import du fichier)
+- pvs.resultats.store (POST, saisie/enregistrement des résultats)
+- Ne pas ajouter de pvs.destroy : la suppression d'un PV est explicitement
+  exclue du contrat communiqué.
+
+Étudiants :
+- etudiants.index
+- etudiants.show
+
+Référentiels :
+- referentiels.index
+- referentiels.store (type)
+- referentiels.destroy (type, id)
+
+Utilisateurs :
+- utilisateurs.index
+- utilisateurs.store
+- utilisateurs.toggle
+
+Journal :
+- journal.index
+
+Routes expressément retirées :
+- partage.show
+- partage.fichier
+- pvs.liens.store
+
+Le middleware d'authentification, les méthodes HTTP, les paramètres de route et
+les politiques d'autorisation restent à définir/valider côté backend sans
+changer les noms de route.
+
+4. CONTRAT DE DONNEES ATTENDU PAR LES VUES
+
+Dashboard :
+- $stats['pv_numerises']
+- $stats['pv_attendus']
+- $stats['pv_total']
+- $stats['etudiants']
+- $stats['taux_global']
+- $tauxParFiliere : éléments contenant filiere, annee et taux
+- $pvManquants : éléments contenant id et libelle
+
+Liste des PV :
+- Collection paginée $pvs.
+- Filtres correspondant à annee_id, filiere_id, niveau_id, statut, decision et q.
+- Les données de référence/options de filtre doivent correspondre aux entités
+  Année, Filière et Niveau, ainsi qu'aux statuts/décisions gérés.
+
+Détail d'un PV :
+- Relation promotion
+- Relation annee
+- Relation filiere
+- Relation niveau
+- Relation membres
+- Relation resultats
+- Relation validateur
+- La vue utilise notamment reference, statut, fichier_path,
+  date_deliberation, president_jury, valide_par et date_validation.
+- Chaque résultat est associé à etudiant et pv; les attributs présentés sont
+  notamment matricule, nom, prenoms, moyenne, credits_valides et decision.
+- Les dates affichées doivent être des dates ou objets compatibles avec
+  l'appel format('d/m/Y'); les collections doivent supporter count() et foreach.
+
+Résultats liés à un étudiant :
+- Le résultat expose etudiant et pv selon les relations annoncées.
+- La vue utilise notamment les informations d'identité de l'étudiant, les
+  résultats et l'identifiant du PV pour la navigation.
+
+Utilisateurs :
+- Collection paginée des utilisateurs, rôle et département associés.
+- Liste des rôles disponibles avec les libellés administrateur,
+  chef_departement et agent_scolarite.
+- Liste des départements pour le select departement_id.
+- Le backend applique les contraintes de création, rôle et département.
+
+Référentiels :
+- Données des types de référentiels affichés, y compris Départements.
+- Pour chaque filière, fournir le département associé nécessaire à l'affichage.
+- Les valeurs passées aux routes store/destroy doivent être acceptées par les
+  contrôleurs conformément au paramètre de type.
+
+Journal :
+- Collection paginée $evenements.
+- Options de filtre par action et valeurs courantes action/date.
+- Chaque événement doit permettre d'afficher date, utilisateur, action, cible,
+  détails et IP.
+- Confirmer les noms de propriétés exacts de l'événement et de l'utilisateur
+  avec le modèle/table d'audit réel avant de connecter les vues.
+
+Import et saisie des résultats :
+- Le formulaire d'import envoie un fichier à pvs.import.store.
+- La saisie des résultats envoie les champs du formulaire à
+  pvs.resultats.store.
+- Le backend doit préciser les formats acceptés, erreurs de validation et
+  comportement en cas de doublons/import partiel.
+
+5. RESTE A FAIRE COTE BACKEND / INTEGRATION
+
+1. Ajouter ou confirmer les routes ci-dessus dans routes/web.php, y compris
+   méthodes HTTP, middleware, paramètres et noms exacts. Ne pas ajouter les
+   anciennes routes de partage ni pvs.destroy.
+2. Fournir modèles, schéma, relations, contrôleurs et validations correspondant
+   au domaine annuel : année + filière + niveau identifient la promotion d'un
+   PV, sans semestre ni session de délibération.
+3. Appliquer les permissions côté serveur :
+   - administrateur seulement pour Journal, Référentiels et Utilisateurs;
+   - administrateur et chef_departement pour valider/archiver un PV;
+   - vérifier aussi le périmètre départemental du chef_departement;
+   - confirmer les droits d'agent_scolarite sur création, modification et
+     import des PV.
+4. Valider les transitions de statut côté serveur : brouillon -> valide ->
+   archive, selon les règles métier décidées.
+5. Implémenter les contraintes de rôle et département :
+   departement_id obligatoire pour chef_departement; cohérence du département,
+   du rôle, des filières et des comptes.
+6. Implémenter le Journal en lecture seule, ses filtres par action/date et sa
+   pagination; fournir les champs affichés et contrôler l'accès administrateur.
+7. Implémenter l'upload/import du scan, l'accès sécurisé à pvs.fichier,
+   l'export s'il existe un besoin distinct, et l'import/saisie des résultats.
+8. Faire transmettre aux vues les variables indiquées à la section 4. Charger
+   les relations nécessaires (notamment promotion, annee, filiere, niveau,
+   membres, resultats.etudiant et validateur) pour éviter les erreurs de rendu
+   et les requêtes N+1.
+9. Vérifier les propriétés réelles contre les vues. Les noms de données exacts
+   du Journal, les relations chargées, les paramètres de filtres et les champs
+   des entités doivent être validés pendant l'intégration; les exemples Blade
+   ne définissent pas le schéma de base de données.
+10. Tester les routes sous authentification et avec les trois rôles, y compris
+    les refus d'accès, les transitions invalides, les filtres conservés dans
+    la pagination, les fichiers manquants et les erreurs d'import.
+11. Après intégration du backend, supprimer ou isoler les fallbacks factices
+    lorsque les contrôleurs fournissent toujours les vraies données; vérifier
+    qu'aucune donnée de démonstration n'est exposée en production.
+
+6. VALIDATIONS DEJA EXECUTEES
+
+Les vérifications suivantes ont réussi après les changements frontend :
+- Pint : vendor/bin/pint --dirty --format agent
+- Compilation des vues : artisan view:cache, puis artisan view:clear
+- Build frontend : npm run build
+- Tests Pest : 2 tests réussis, 2 assertions
+- git diff --check
+
+Le premier lancement Pest après la dernière reprise a échoué parce que
+APP_KEY n'était pas défini dans l'environnement de test. Le rerun avec une clé
+temporaire dans l'environnement du processus a réussi (2/2); aucune clé n'a été
+écrite dans le dépôt par cette vérification.
+
+Ces tests couvrent l'état frontend/test actuel et ne valident pas encore les
+routes, règles d'autorisation, schéma ou opérations métier du backend.
+
+7. COMMITS FRONTEND PRINCIPAUX
+
+101f146 feat(frontend): add Breeze login view and Blade components
+4bb8a01 feat(frontend): align navigation with department roles
+256f9dd feat(frontend): label draft PVs as in progress
+375cb04 feat(frontend): make PV views annual
+a162945 feat(frontend): remove temporary PV sharing views
+d3efd4f feat(frontend): add department reference and user assignment
+dd51a14 feat(frontend): add read-only activity journal
+9c7635a feat(frontend): guard PV status actions by role
+6f6214a chore(frontend): lock Alpine and Vite dependencies
+6020905 fix(frontend): ignore Tailwind CSS at-rules in VS Code
+da25e5c feat(frontend): add contract-aligned view fallbacks
+
+Fin du récapitulatif.
