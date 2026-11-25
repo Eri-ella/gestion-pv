@@ -3,6 +3,7 @@
 
     @php
         $u = auth()->user();
+        $canChangeStatus = $u->aRole('administrateur', 'chef_departement');
         $ext = strtolower(pathinfo($pv->fichier_path, PATHINFO_EXTENSION));
     @endphp
 
@@ -15,15 +16,17 @@
             <x-btn variant="secondary" :href="route('pvs.import', $pv)">Importer les résultats</x-btn>
         @endif
 
-        @if ($u->aRole('administrateur', 'chef_departement') && $pv->statut === 'brouillon')
+        @if ($canChangeStatus && $pv->statut === 'brouillon')
             <form method="POST" action="{{ route('pvs.valider', $pv) }}" onsubmit="return confirm('Valider ce PV ?')">
-                @csrf <x-btn>Valider</x-btn>
+                @csrf
+                <x-btn>Valider</x-btn>
             </form>
         @endif
 
-        @if ($u->aRole('administrateur', 'chef_departement') && $pv->statut === 'valide')
+        @if ($canChangeStatus && $pv->statut === 'valide')
             <form method="POST" action="{{ route('pvs.archiver', $pv) }}" onsubmit="return confirm('Archiver ce PV ?')">
-                @csrf <x-btn variant="secondary">Archiver</x-btn>
+                @csrf
+                <x-btn variant="secondary">Archiver</x-btn>
             </form>
         @endif
     </div>
