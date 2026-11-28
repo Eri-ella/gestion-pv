@@ -40,7 +40,9 @@ class EtudiantController extends Controller
                 'promotion.annee',
                 'promotion.filiere',
                 'promotion.niveau',
-                'resultats.pv' => fn (Builder $query) => $query->visiblePar($user),
+                'resultats' => fn ($query) => $query
+                    ->whereHas('pv', fn (Builder $pv) => $pv->visiblePar($user))
+                    ->with(['pv.promotion.annee', 'pv.promotion.filiere', 'pv.promotion.niveau']),
             ])
             ->findOrFail($etudiant->getKey());
 

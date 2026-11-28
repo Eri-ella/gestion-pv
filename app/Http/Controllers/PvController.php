@@ -53,9 +53,13 @@ class PvController extends Controller
                 fn (Builder $resultats) => $resultats->where('decision', $value),
             ))
             ->when($request->input('q'), fn (Builder $query, $value) => $query->where(
-                'reference',
-                'like',
-                "%{$value}%",
+                fn (Builder $q) => $q
+                    ->where('reference', 'like', "%{$value}%")
+                    ->orWhere('president_jury', 'like', "%{$value}%")
+                    ->orWhereHas('resultats.etudiant', fn (Builder $e) => $e
+                        ->where('matricule', 'like', "%{$value}%")
+                        ->orWhere('nom', 'like', "%{$value}%")
+                        ->orWhere('prenoms', 'like', "%{$value}%")),
             ))
             ->latest()
             ->paginate(15)
@@ -83,7 +87,8 @@ class PvController extends Controller
         $this->authorizeRole($this->authenticatedUser($request), 'administrateur', 'agent_scolarite');
 
         return view('pvs.create', [
-            'promotions' => Promotion::with(['annee', 'filiere', 'niveau'])->get(),
+            'promotions' => $this->promotionsDisponibles($user = $this->authenticatedUser($request)),
+            'promotionId' => $request->integer('promotion_id') ?: null,
         ]);
     }
 
@@ -92,25 +97,26 @@ class PvController extends Controller
         $user = $this->authenticatedUser($request);
         $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
 
+        $this->nettoyerMembres($request);
         $data = $request->validate([
             'promotion_id' => ['required', 'exists:promotions,id', 'unique:pvs,promotion_id'],
             'reference' => ['required', 'string', 'max:255', 'unique:pvs,reference'],
             'date_deliberation' => ['nullable', 'date'],
-            ...$this->reglesMembres(),
+            'president_jury' => ['nullable', 'string', 'max:255'],
             'fichier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            ...$this->reglesMembres(),
         ]);
 
-        $membres = $data['membres'];
-        $presidentIndex = isset($data['president_index']) ? (int) $data['president_index'] : null;
-
+        $membres = $data['membres'] ?? [];
+        $data['president_jury'] = $this->presidentDe($membres) ?? ($data['president_jury'] ?? null);
         $data['fichier_path'] = $this->storePrivateFile($request);
-        unset($data['fichier'], $data['membres'], $data['president_index']);
+        unset($data['fichier'], $data['membres']);
         $data['cree_par'] = $user->id;
         $data['statut'] = 'brouillon';
 
-        $pv = DB::transaction(function () use ($data, $membres, $presidentIndex) {
+        $pv = DB::transaction(function () use ($data, $membres) {
             $pv = Pv::create($data);
-            $this->syncMembres($pv, $membres, $presidentIndex);
+            $this->syncMembres($pv, $membres);
 
             return $pv;
         });
@@ -135,7 +141,7 @@ class PvController extends Controller
 
         return view('pvs.edit', [
             'pv' => $pv,
-            'promotions' => Promotion::with(['annee', 'filiere', 'niveau'])->get(),
+            'promotions' => $this->promotionsDisponibles($user, $pv->promotion_id),
         ]);
     }
 
@@ -146,6 +152,7 @@ class PvController extends Controller
         $pv = $this->visiblePv($user, $id);
         $lockedOverride = $this->ensureEditable($pv, $user);
 
+        $this->nettoyerMembres($request);
         $data = $request->validate([
             'promotion_id' => [
                 'required',
@@ -154,12 +161,10 @@ class PvController extends Controller
             ],
             'reference' => ['required', 'string', 'max:255', Rule::unique('pvs', 'reference')->ignore($pv->id)],
             'date_deliberation' => ['nullable', 'date'],
-            ...$this->reglesMembres(),
+            'president_jury' => ['nullable', 'string', 'max:255'],
             'fichier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            ...$this->reglesMembres(),
         ]);
-
-        $membres = $data['membres'];
-        $presidentIndex = isset($data['president_index']) ? (int) $data['president_index'] : null;
 
         abort_if(
             (int) $data['promotion_id'] !== (int) $pv->promotion_id && $pv->resultats()->exists(),
@@ -173,10 +178,12 @@ class PvController extends Controller
             $data['fichier_path'] = $newFilePath;
         }
 
-        unset($data['fichier'], $data['membres'], $data['president_index']);
-        DB::transaction(function () use ($pv, $data, $membres, $presidentIndex) {
+        $membres = $data['membres'] ?? [];
+        $data['president_jury'] = $this->presidentDe($membres) ?? ($data['president_jury'] ?? null);
+        unset($data['fichier'], $data['membres']);
+        DB::transaction(function () use ($pv, $data, $membres): void {
             $pv->update($data);
-            $this->syncMembres($pv, $membres, $presidentIndex);
+            $this->syncMembres($pv, $membres);
         });
 
         if ($newFilePath !== null && $oldFilePath !== null) {
@@ -246,7 +253,9 @@ class PvController extends Controller
         $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
 
         return view('pvs.import', [
-            'promotions' => Promotion::with(['annee', 'filiere', 'niveau'])->get(),
+            'promotions' => Promotion::visiblePar($user)->with(['annee', 'filiere', 'niveau'])->get()
+                ->sortBy(fn (Promotion $p) => $p->libelle)->values(),
+            'promotionId' => $request->integer('promotion_id') ?: null,
         ]);
     }
 
@@ -399,6 +408,61 @@ class PvController extends Controller
             ->with('import_errors', $errors);
     }
 
+    /** Saisie manuelle d'un résultat (création de l'étudiant au besoin). */
+    public function addResultat(Request $request, Pv $pv)
+    {
+        $user = $this->authenticatedUser($request);
+        $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
+        $pv = $this->visiblePv($user, (string) $pv->getKey());
+        $lockedOverride = $this->ensureEditable($pv, $user);
+
+        $data = $request->validate([
+            'matricule' => ['required', 'string', 'max:255'],
+            'nom' => ['nullable', 'string', 'max:255'],
+            'prenoms' => ['nullable', 'string', 'max:255'],
+            'moyenne' => ['nullable', 'numeric', 'between:0,20'],
+            'credits_valides' => ['nullable', 'numeric', 'min:0'],
+            'decision' => ['nullable', Rule::in(['admis', 'ajourne', 'rattrapage'])],
+        ]);
+
+        $matricule = trim($data['matricule']);
+        $etudiant = Etudiant::where('matricule', $matricule)->first();
+
+        if ($etudiant === null) {
+            if (blank($data['nom'] ?? null) || blank($data['prenoms'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'nom' => 'Nom et prénoms sont requis pour créer un nouvel étudiant.',
+                ]);
+            }
+            $etudiant = Etudiant::create([
+                'promotion_id' => $pv->promotion_id,
+                'matricule' => $matricule,
+                'nom' => trim($data['nom']),
+                'prenoms' => trim($data['prenoms']),
+            ]);
+        } elseif ((int) $etudiant->promotion_id !== (int) $pv->promotion_id) {
+            throw ValidationException::withMessages([
+                'matricule' => 'Cet étudiant est rattaché à une autre promotion.',
+            ]);
+        }
+
+        Resultat::updateOrCreate(
+            ['pv_id' => $pv->id, 'etudiant_id' => $etudiant->id],
+            [
+                'moyenne' => $data['moyenne'] ?? null,
+                'credits_valides' => $data['credits_valides'] ?? 0,
+                'decision' => $data['decision'] ?? null,
+            ],
+        );
+
+        if ($lockedOverride) {
+            $this->logLockedOverride($pv, 'resultat');
+        }
+        Journal::enregistrer('pv.results.saved', $pv->reference, 'Résultat saisi pour '.$matricule.'.');
+
+        return back()->with('success', 'Résultat enregistré.');
+    }
+
     public function storeResultats(Request $request, Pv $pv)
     {
         $user = $this->authenticatedUser($request);
@@ -438,40 +502,64 @@ class PvController extends Controller
         return back()->with('success', 'Résultats enregistrés.');
     }
 
+    /** Promotions qui n'ont pas encore de PV (+ celle du PV en cours d'édition). */
+    private function promotionsDisponibles(User $user, ?int $inclure = null)
+    {
+        return Promotion::visiblePar($user)
+            ->with(['annee', 'filiere', 'niveau'])
+            ->where(fn (Builder $q) => $q->doesntHave('pv')->when($inclure, fn ($q) => $q->orWhere('id', $inclure)))
+            ->get()
+            ->sortBy(fn (Promotion $p) => $p->libelle)
+            ->values();
+    }
+
+    /** Retire les lignes de jury vides avant validation (le formulaire en envoie toujours une). */
+    private function nettoyerMembres(Request $request): void
+    {
+        $request->merge([
+            'membres' => collect($request->input('membres', []))
+                ->filter(fn ($m) => is_array($m) && filled($m['nom'] ?? null))
+                ->values()
+                ->all(),
+        ]);
+    }
+
     private function reglesMembres(): array
     {
         return [
-            'membres' => ['required', 'array', 'min:1'],
+            'membres' => ['nullable', 'array', 'max:20'],
             'membres.*.nom' => ['required', 'string', 'max:255'],
             'membres.*.fonction' => ['nullable', 'string', 'max:255'],
-            'president_index' => ['nullable', 'integer', 'min:0'],
+            'membres.*.president' => ['nullable', 'boolean'],
         ];
     }
 
-    /**
-     * Remplace les membres du jury du PV ; le président du jury est déduit du membre coché.
-     */
-    private function syncMembres(Pv $pv, array $membres, ?int $presidentIndex): void
+    private function presidentDe(array $membres): ?string
     {
-        $pv->membres()->delete();
-
-        $president = null;
-        foreach (array_values($membres) as $i => $membre) {
-            $estPresident = $presidentIndex === $i;
-            $nom = trim($membre['nom']);
-
-            $pv->membres()->create([
-                'nom' => $nom,
-                'fonction' => filled($membre['fonction'] ?? null) ? trim($membre['fonction']) : null,
-                'president' => $estPresident,
-            ]);
-
-            if ($estPresident) {
-                $president = $nom;
+        foreach ($membres as $m) {
+            if (filter_var($m['president'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                return $m['nom'];
             }
         }
 
-        $pv->update(['president_jury' => $president]);
+        return null;
+    }
+
+    private function syncMembres(Pv $pv, array $membres): void
+    {
+        $pv->membres()->delete();
+
+        $dejaPresident = false;
+        foreach ($membres as $m) {
+            $estPresident = ! $dejaPresident && filter_var($m['president'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $dejaPresident = $dejaPresident || $estPresident;
+
+            $pv->membres()->create([
+                'nom' => trim($m['nom']),
+                'fonction' => filled($m['fonction'] ?? null) ? trim($m['fonction']) : null,
+                'president' => $estPresident,
+            ]);
+        }
     }
 
     private function authenticatedUser(Request $request): User

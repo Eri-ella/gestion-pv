@@ -41,6 +41,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{pv}/archiver', 'archiver')->name('archiver');
         Route::get('/{pv}/fichier', 'fichier')->name('fichier');
         Route::post('/{pv}/resultats', 'storeResultats')->name('resultats.store');
+        Route::post('/{pv}/resultat', 'addResultat')->name('resultat.add');
     });
 
     Route::controller(EtudiantController::class)->prefix('etudiants')->name('etudiants.')->group(function () {

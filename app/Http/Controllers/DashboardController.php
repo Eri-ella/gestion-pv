@@ -18,58 +18,68 @@ class DashboardController extends Controller
         abort_unless($user instanceof User, 403);
 
         $pvs = fn () => Pv::visiblePar($user);
-        $promotions = fn () => Promotion::query()->when(
-            ! $user->isRole('administrateur', 'agent_scolarite'),
-            fn (Builder $query) => $query->whereHas(
-                'filiere',
-                fn (Builder $filieres) => $filieres->where('departement_id', $user->departement_id),
-            ),
-        );
 
-        // Taux de réussite (admis / résultats avec décision) par filière et par année
+        // PV attendus = une promotion = un PV
+        $attendus = Promotion::visiblePar($user)->count();
+        $numerises = $pvs()->whereNotNull('fichier_path')->count();
+        $valides = $pvs()->whereIn('statut', ['valide', 'archive'])->count();
+        $brouillons = $pvs()->where('statut', 'brouillon')->count();
+
+        $etudiants = Etudiant::whereHas('resultats.pv', fn (Builder $q) => $q->visiblePar($user))->count();
+        $promotionsAvecEtudiants = Promotion::visiblePar($user)->whereHas('etudiants')->count();
+
+        // Taux de réussite par filière et par année : admis / étudiants avec décision
         $lignes = Resultat::query()
+            ->whereHas('pv', fn (Builder $q) => $q->visiblePar($user))
+            ->whereNotNull('resultats.decision')
             ->join('pvs', 'pvs.id', '=', 'resultats.pv_id')
             ->join('promotions', 'promotions.id', '=', 'pvs.promotion_id')
             ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
             ->join('annee_universitaires', 'annee_universitaires.id', '=', 'promotions.annee_universitaire_id')
-            ->whereIn('resultats.pv_id', $pvs()->select('pvs.id'))
-            ->whereNotNull('resultats.decision')
-            ->groupBy('filieres.code', 'annee_universitaires.libelle')
-            ->orderBy('annee_universitaires.libelle')
-            ->orderBy('filieres.code')
             ->selectRaw("filieres.code as filiere, annee_universitaires.libelle as annee, count(*) as total, sum(case when resultats.decision = 'admis' then 1 else 0 end) as admis")
+            ->groupBy('filieres.code', 'annee_universitaires.libelle')
             ->get();
 
-        $filieres = $lignes->pluck('filiere')->unique()->values();
-        $datasets = $lignes->pluck('annee')->unique()->values()->map(fn ($annee) => [
-            'label' => $annee,
-            'data' => $filieres->map(function ($filiere) use ($lignes, $annee) {
-                $ligne = $lignes->first(fn ($l) => $l->annee === $annee && $l->filiere === $filiere);
+        $decisions = (int) $lignes->sum('total');
+        $admis = (int) $lignes->sum('admis');
+        $tauxGlobal = $decisions > 0 ? round($admis / $decisions * 100, 1) : null;
 
-                return $ligne ? round($ligne->admis / $ligne->total * 100, 1) : null;
-            })->all(),
-        ])->all();
+        $filieres = $lignes->pluck('filiere')->unique()->sort()->values();
+        $annees = $lignes->pluck('annee')->unique()->sort()->values();
+        $graphique = [
+            'labels' => $filieres->all(),
+            'datasets' => $annees->map(fn ($annee) => [
+                'label' => $annee,
+                'data' => $filieres->map(function ($filiere) use ($lignes, $annee) {
+                    $l = $lignes->first(fn ($r) => $r->filiere === $filiere && $r->annee === $annee);
 
-        $totalResultats = $lignes->sum('total');
-        $numerises = $pvs()->whereNotNull('fichier_path')->count();
-        $attendus = $promotions()->count();
+                    return $l && $l->total > 0 ? round($l->admis / $l->total * 100, 1) : null;
+                })->all(),
+            ])->all(),
+        ];
 
-        return view('dashboard', [
-            'stats' => [
-                'pv_numerises' => $numerises,
-                'pv_attendus' => $attendus,
-                'pv_valides' => $pvs()->whereIn('statut', ['valide', 'archive'])->count(),
-                'etudiants' => Etudiant::whereHas(
-                    'resultats.pv',
-                    fn (Builder $query) => $query->visiblePar($user),
-                )->count(),
-                'taux_global' => $totalResultats > 0 ? round($lignes->sum('admis') / $totalResultats * 100, 1) : 0,
-            ],
-            'chartTaux' => ['labels' => $filieres->all(), 'datasets' => $datasets],
-            'derniersPv' => $pvs()->with(['promotion.filiere', 'promotion.niveau', 'promotion.annee'])
-                ->latest()->limit(6)->get(),
-            'pvManquants' => $promotions()->doesntHave('pv')
-                ->with(['annee', 'filiere', 'niveau'])->limit(8)->get(),
-        ]);
+        $donut = [
+            'numerises' => $numerises,
+            'restants' => max(0, $attendus - $numerises),
+        ];
+
+        // Promotions sans PV, ou dont le PV n'a pas encore de scan
+        $aNumeriser = Promotion::visiblePar($user)
+            ->with(['annee', 'filiere', 'niveau', 'pv'])
+            ->where(fn (Builder $q) => $q->doesntHave('pv')
+                ->orWhereHas('pv', fn (Builder $p) => $p->whereNull('fichier_path')))
+            ->limit(6)
+            ->get();
+
+        $recents = $pvs()->with(['promotion.annee', 'promotion.filiere', 'promotion.niveau'])
+            ->withCount('resultats')
+            ->latest()
+            ->limit(5)
+            ->get();
+
+        return view('dashboard', compact(
+            'attendus', 'numerises', 'valides', 'brouillons', 'etudiants', 'promotionsAvecEtudiants',
+            'decisions', 'admis', 'tauxGlobal', 'graphique', 'donut', 'aNumeriser', 'recents',
+        ));
     }
 }

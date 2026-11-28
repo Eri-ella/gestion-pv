@@ -1,72 +1,108 @@
-<x-app-layout>
-    <x-slot name="header">Référentiels</x-slot>
+<x-app-layout title="Référentiels">
+    <x-page-header title="Référentiels" subtitle="Années universitaires, départements, filières et niveaux." />
 
     @php
         $types = [
-            'annees' => ['Années académiques', $annees, [['libelle', 'Libellé (2025-2026)', 'text'], ['date_debut', 'Début', 'date'], ['date_fin', 'Fin', 'date']]],
-            'filieres' => ['Filières', $filieres, [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']]],
-            'niveaux' => ['Niveaux', $niveaux, [['code', 'Code (L1, M2…)', 'text'], ['libelle', 'Libellé', 'text']]],
-            'semestres' => ['Semestres', $semestres, [['code', 'Code (S1…)', 'text'], ['libelle', 'Libellé', 'text']]],
+            'annees' => [
+                'titre' => 'Années universitaires', 'items' => $annees,
+                'cols' => [['libelle', 'Libellé'], ['courante', 'Courante', 'bool']],
+                'champs' => [['libelle', 'Libellé (ex. 2026-2027)', 'text'], ['courante', 'Année courante', 'checkbox']],
+            ],
+            'departements' => [
+                'titre' => 'Départements', 'items' => $departements,
+                'cols' => [['code', 'Code'], ['libelle', 'Libellé']],
+                'champs' => [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']],
+            ],
+            'filieres' => [
+                'titre' => 'Filières', 'items' => $filieres,
+                'cols' => [['code', 'Code'], ['libelle', 'Libellé'], ['departement.libelle', 'Département']],
+                'champs' => [['departement_id', 'Département', 'select'], ['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']],
+            ],
+            'niveaux' => [
+                'titre' => 'Niveaux', 'items' => $niveaux,
+                'cols' => [['ordre', 'Ordre'], ['libelle', 'Libellé']],
+                'champs' => [['ordre', 'Ordre (1, 2, 3…)', 'number'], ['libelle', 'Libellé (ex. Licence 1)', 'text']],
+            ],
         ];
     @endphp
 
     <div x-data="{ tab: '{{ array_key_first($types) }}' }">
-        <div class="mb-6 flex flex-wrap gap-2 border-b border-slate-200">
-            @foreach ($types as $key => [$titre])
+        <div class="mb-6 flex flex-wrap gap-1 border-b border-line">
+            @foreach ($types as $key => $t)
                 <button type="button" @click="tab = '{{ $key }}'"
                     :class="tab === '{{ $key }}' ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:text-slate-700'"
-                    class="-mb-px border-b-2 px-4 py-2 text-sm font-medium">{{ $titre }}</button>
+                    class="-mb-px border-b-2 px-4 py-2 text-sm font-medium">{{ $t['titre'] }}</button>
             @endforeach
         </div>
 
-        @foreach ($types as $key => [$titre, $items, $champs])
+        @foreach ($types as $key => $t)
             <div x-show="tab === '{{ $key }}'" x-cloak class="grid gap-6 lg:grid-cols-3">
-                <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white lg:col-span-2">
-                    <table class="min-w-full text-sm">
-                        <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                            <tr>
-                                @foreach ($champs as $c)
-                                <th class="px-4 py-3">{{ $c[1] }}</th> @endforeach
-                                <th class="px-4 py-3"></th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @forelse ($items as $item)
+                <x-card class="overflow-hidden lg:col-span-2">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="bg-surface text-left text-xs uppercase tracking-wide text-slate-500">
                                 <tr>
-                                    @foreach ($champs as $c)
-                                        @php $v = $item->{$c[0]}; @endphp
-                                        <td class="px-4 py-2">{{ $v instanceof \Carbon\Carbon ? $v->format('d/m/Y') : $v }}</td>
+                                    @foreach ($t['cols'] as $c)
+                                        <th class="px-5 py-3 font-medium">{{ $c[1] }}</th>
                                     @endforeach
-                                    <td class="px-4 py-2 text-right">
-                                        <form method="POST" action="{{ route('referentiels.destroy', [$key, $item->id]) }}"
-                                            onsubmit="return confirm('Supprimer cet élément ?')">
-                                            @csrf @method('DELETE')
-                                            <button class="text-red-600 hover:underline">Supprimer</button>
-                                        </form>
-                                    </td>
+                                    <th class="px-5 py-3"></th>
                                 </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="{{ count($champs) + 1 }}" class="px-4 py-8 text-center text-slate-500">Aucun
-                                        élément.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody class="divide-y divide-line">
+                                @forelse ($t['items'] as $item)
+                                    <tr>
+                                        @foreach ($t['cols'] as $c)
+                                            <td class="px-5 py-2.5">
+                                                @if (($c[2] ?? null) === 'bool')
+                                                    @if (data_get($item, $c[0]))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">Oui</span>@else<span class="text-slate-400">—</span>@endif
+                                                @else
+                                                    {{ data_get($item, $c[0]) ?? '—' }}
+                                                @endif
+                                            </td>
+                                        @endforeach
+                                        <td class="px-5 py-2.5 text-right">
+                                            <form method="POST" action="{{ route('referentiels.destroy', [$key, $item->id]) }}"
+                                                onsubmit="return confirm('Supprimer cet élément ?')">
+                                                @csrf @method('DELETE')
+                                                <button class="text-sm text-danger hover:underline">Supprimer</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="{{ count($t['cols']) + 1 }}" class="px-5 py-10 text-center text-slate-500">Aucun élément.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </x-card>
 
-                <form method="POST" action="{{ route('referentiels.store', $key) }}"
-                    class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-                    @csrf
-                    <h2 class="font-semibold">Ajouter</h2>
-                    @foreach ($champs as [$name, $label, $type])
-                        <div>
-                            <x-input-label :for="$key . '_' . $name" :value="$label" />
-                            <x-text-input :id="$key . '_' . $name" :type="$type" :name="$name" class="mt-1 w-full" required />
-                        </div>
-                    @endforeach
-                    <x-btn>Enregistrer</x-btn>
-                </form>
+                <x-card class="p-5">
+                    <form method="POST" action="{{ route('referentiels.store', $key) }}" class="space-y-3">
+                        @csrf
+                        <h2 class="font-semibold text-slate-900">Ajouter</h2>
+                        @foreach ($t['champs'] as [$name, $label, $type])
+                            <div>
+                                @if ($type === 'checkbox')
+                                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                                        <input type="checkbox" name="{{ $name }}" value="1" class="rounded border-slate-300 accent-brand-600"> {{ $label }}
+                                    </label>
+                                @elseif ($type === 'select')
+                                    <x-input-label :for="$key . '_' . $name" :value="$label" />
+                                    <x-select :id="$key . '_' . $name" :name="$name" class="mt-1 w-full" required>
+                                        <option value="">— Choisir —</option>
+                                        @foreach ($departements as $d)
+                                            <option value="{{ $d->id }}">{{ $d->code }} — {{ $d->libelle }}</option>
+                                        @endforeach
+                                    </x-select>
+                                @else
+                                    <x-input-label :for="$key . '_' . $name" :value="$label" />
+                                    <x-text-input :id="$key . '_' . $name" :type="$type" :name="$name" class="mt-1 w-full" required />
+                                @endif
+                            </div>
+                        @endforeach
+                        <x-btn>Enregistrer</x-btn>
+                    </form>
+                </x-card>
             </div>
         @endforeach
     </div>

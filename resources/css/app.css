@@ -6,35 +6,40 @@
 @source '../**/*.js';
 
 /*
- * Couleurs de l'ENEAM : modifier les valeurs ICI uniquement.
- * (teintes à ajuster avec le logo officiel)
+ * ─────────────────────────────────────────────────────────────
+ *  THÈME ENEAM — toutes les couleurs sont ici.
+ *  Pour changer l'identité visuelle, modifier uniquement ces variables.
+ * ─────────────────────────────────────────────────────────────
  */
 @theme static {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-    --color-brand-50: #eef7f0;
-    --color-brand-100: #d7ecdc;
-    --color-brand-500: #2e8b4a;
-    --color-brand-600: #1f7a3d;
-    --color-brand-700: #17622f;
+    /* Vert ENEAM (couleur principale : menu actif, boutons, graphiques) */
+    --color-brand-50: #edf5f0;
+    --color-brand-100: #dcebe2;
+    --color-brand-200: #bcd8c8;
+    --color-brand-400: #3f9a6b;
+    --color-brand-500: #12814d;
+    --color-brand-600: #006b3f;
+    --color-brand-700: #005a35;
+    --color-brand-800: #00472a;
 
-    --color-accent: #f2b705;   /* jaune */
-    --color-danger: #d62828;   /* rouge */
-    --color-info: #1d4ed8;     /* bleu */
+    /* Jaune ENEAM (pastille de notification, accents) */
+    --color-accent: #ffd21f;
+    /* Rouge ENEAM (alertes, valeurs en baisse) */
+    --color-danger: #d92d3a;
+    /* Bleu ENEAM (infos) */
+    --color-info: #1d4ed8;
+
+    /* Fond de l'application et traits de séparation */
+    --color-surface: #f4f7f5;
+    --color-line: #e3e8e5;
 }
 
-[x-cloak] { display: none !important; }
+[x-cloak] {
+    display: none !important;
+}
 
-/* Style unique pour tous les champs de formulaire */
-@layer base {
-    input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
-    select,
-    textarea {
-        @apply rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm;
-        @apply focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25;
-    }
-    input[type='checkbox'],
-    input[type='radio'] {
-        @apply accent-brand-600;
-    }
+body {
+    font-family: var(--font-sans);
 }

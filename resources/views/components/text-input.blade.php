@@ -1,1 +1,1 @@
-<input {{ $attributes->merge(['type' => 'text', 'class' => 'input']) }}>
+<input {{ $attributes->merge(['type' => 'text', 'class' => 'block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20']) }}>

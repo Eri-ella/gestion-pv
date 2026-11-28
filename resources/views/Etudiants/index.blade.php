@@ -1,35 +1,36 @@
-<x-app-layout>
-    <x-slot name="header">Étudiants</x-slot>
+<x-app-layout title="Étudiants">
+    <x-page-header title="Étudiants" subtitle="Étudiants référencés dans les procès-verbaux." />
 
-    <form method="GET" class="flex max-w-xl gap-2">
-        <x-text-input name="q" class="w-full" :value="request('q')" placeholder="Nom, prénoms ou matricule" />
+    <form method="GET" class="mb-4 flex max-w-xl gap-2">
+        <x-text-input name="q" :value="request('q')" placeholder="Nom, prénoms ou matricule" class="w-full" />
         <x-btn>Rechercher</x-btn>
     </form>
 
-    <div class="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table class="min-w-full text-sm">
-            <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                <tr>
-                    <th class="px-4 py-3">Matricule</th>
-                    <th class="px-4 py-3">Nom et prénoms</th>
-                    <th class="px-4 py-3"></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @forelse ($etudiants as $e)
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-4 py-3 font-mono text-xs">{{ $e->matricule }}</td>
-                        <td class="px-4 py-3">{{ $e->nom }} {{ $e->prenoms }}</td>
-                        <td class="px-4 py-3 text-right"><a href="{{ route('etudiants.show', $e) }}"
-                                class="text-brand-600 hover:underline">Voir le parcours</a></td>
-                    </tr>
-                @empty
+    <x-card class="overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-surface text-left text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                        <td colspan="3" class="px-4 py-10 text-center text-slate-500">Aucun étudiant trouvé.</td>
+                        <th class="px-5 py-3 font-medium">Matricule</th>
+                        <th class="px-5 py-3 font-medium">Nom et prénoms</th>
+                        <th class="px-5 py-3 font-medium">Promotion</th>
+                        <th class="px-5 py-3"></th>
                     </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-    <div class="mt-4">{{ $etudiants->withQueryString()->links() }}</div>
+                </thead>
+                <tbody class="divide-y divide-line">
+                    @forelse ($etudiants as $e)
+                        <tr class="hover:bg-surface/60">
+                            <td class="px-5 py-3 font-mono text-xs">{{ $e->matricule }}</td>
+                            <td class="px-5 py-3 font-medium text-slate-900">{{ $e->nom }} {{ $e->prenoms }}</td>
+                            <td class="px-5 py-3 text-slate-600">{{ $e->promotion->libelle }}</td>
+                            <td class="px-5 py-3 text-right"><a href="{{ route('etudiants.show', $e) }}" class="font-medium text-brand-600 hover:underline">Voir le parcours</a></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4" class="px-5 py-12 text-center text-slate-500">Aucun étudiant trouvé.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </x-card>
+    <div class="mt-4">{{ $etudiants->links() }}</div>
 </x-app-layout>

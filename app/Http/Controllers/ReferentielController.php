@@ -24,6 +24,13 @@ class ReferentielController extends Controller
     {
         $data = $this->validateType($request, $type);
 
+        if ($type === 'annees') {
+            $data['courante'] = $request->boolean('courante');
+            if ($data['courante']) {
+                AnneeUniversitaire::query()->update(['courante' => false]);
+            }
+        }
+
         match ($type) {
             'annees' => AnneeUniversitaire::create($data),
             'departements' => Departement::create($data),

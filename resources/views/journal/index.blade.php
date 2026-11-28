@@ -1,73 +1,47 @@
-<x-app-layout>
-    <x-slot name="header">Référentiels</x-slot>
+<x-app-layout title="Journal">
+    <x-page-header title="Journal d'activité" subtitle="Traçabilité des actions effectuées dans l'application." />
 
-    @php
-        $types = [
-            'annees' => ['Années académiques', $annees, [['libelle', 'Libellé (2025-2026)', 'text'], ['date_debut', 'Début', 'date'], ['date_fin', 'Fin', 'date']]],
-            'filieres' => ['Filières', $filieres, [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']]],
-            'niveaux' => ['Niveaux', $niveaux, [['code', 'Code (L1, M2…)', 'text'], ['libelle', 'Libellé', 'text']]],
-            'semestres' => ['Semestres', $semestres, [['code', 'Code (S1…)', 'text'], ['libelle', 'Libellé', 'text']]],
-        ];
-    @endphp
-
-    <div x-data="{ tab: '{{ array_key_first($types) }}' }">
-        <div class="mb-6 flex flex-wrap gap-2 border-b border-slate-200">
-            @foreach ($types as $key => [$titre])
-                <button type="button" @click="tab = '{{ $key }}'"
-                    :class="tab === '{{ $key }}' ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:text-slate-700'"
-                    class="-mb-px border-b-2 px-4 py-2 text-sm font-medium">{{ $titre }}</button>
+    <form method="GET" class="mb-4 flex flex-wrap gap-2">
+        <x-select name="action" class="w-64">
+            <option value="">Toutes les actions</option>
+            @foreach ($actions as $a)
+                <option value="{{ $a }}" @selected($action === $a)>{{ $a }}</option>
             @endforeach
+        </x-select>
+        <x-text-input type="date" name="date" :value="$date" />
+        <x-btn>Filtrer</x-btn>
+        <x-btn variant="secondary" :href="route('journal.index')">Réinitialiser</x-btn>
+    </form>
+
+    <x-card class="overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-surface text-left text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th class="px-5 py-3 font-medium">Date</th>
+                        <th class="px-5 py-3 font-medium">Utilisateur</th>
+                        <th class="px-5 py-3 font-medium">Action</th>
+                        <th class="px-5 py-3 font-medium">Cible</th>
+                        <th class="px-5 py-3 font-medium">Détails</th>
+                        <th class="px-5 py-3 font-medium">IP</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                    @forelse ($evenements as $e)
+                        <tr>
+                            <td class="whitespace-nowrap px-5 py-2.5 text-slate-600">{{ $e->created_at?->format('d/m/Y H:i') }}</td>
+                            <td class="px-5 py-2.5">{{ $e->user?->name ?? '—' }}</td>
+                            <td class="px-5 py-2.5"><span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-mono text-xs text-brand-700">{{ $e->action }}</span></td>
+                            <td class="px-5 py-2.5">{{ $e->cible ?? '—' }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">{{ $e->details ?? '—' }}</td>
+                            <td class="px-5 py-2.5 font-mono text-xs text-slate-500">{{ $e->ip }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="px-5 py-12 text-center text-slate-500">Aucun évènement.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
-
-        @foreach ($types as $key => [$titre, $items, $champs])
-            <div x-show="tab === '{{ $key }}'" x-cloak class="grid gap-6 lg:grid-cols-3">
-                <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white lg:col-span-2">
-                    <table class="min-w-full text-sm">
-                        <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                            <tr>
-                                @foreach ($champs as $c)
-                                <th class="px-4 py-3">{{ $c[1] }}</th> @endforeach
-                                <th class="px-4 py-3"></th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @forelse ($items as $item)
-                                <tr>
-                                    @foreach ($champs as $c)
-                                        @php $v = $item->{$c[0]}; @endphp
-                                        <td class="px-4 py-2">{{ $v instanceof \Carbon\Carbon ? $v->format('d/m/Y') : $v }}</td>
-                                    @endforeach
-                                    <td class="px-4 py-2 text-right">
-                                        <form method="POST" action="{{ route('referentiels.destroy', [$key, $item->id]) }}"
-                                            onsubmit="return confirm('Supprimer cet élément ?')">
-                                            @csrf @method('DELETE')
-                                            <button class="text-red-600 hover:underline">Supprimer</button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="{{ count($champs) + 1 }}" class="px-4 py-8 text-center text-slate-500">Aucun
-                                        élément.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                <form method="POST" action="{{ route('referentiels.store', $key) }}"
-                    class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-                    @csrf
-                    <h2 class="font-semibold">Ajouter</h2>
-                    @foreach ($champs as [$name, $label, $type])
-                        <div>
-                            <x-input-label :for="$key . '_' . $name" :value="$label" />
-                            <x-text-input :id="$key . '_' . $name" :type="$type" :name="$name" class="mt-1 w-full" required />
-                        </div>
-                    @endforeach
-                    <x-btn>Enregistrer</x-btn>
-                </form>
-            </div>
-        @endforeach
-    </div>
+    </x-card>
+    <div class="mt-4">{{ $evenements->links() }}</div>
 </x-app-layout>

@@ -27,12 +27,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'actif' => 'boolean',
         ];
-    }
-
-    public function aRole(string ...$roles): bool
-    {
-        return $this->isRole(...$roles);
     }
 
     public function role()

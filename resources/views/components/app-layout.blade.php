@@ -1,16 +1,20 @@
 @php
     $u = auth()->user();
-    // [libellé, route, motifs d'activation, icône (path SVG), rôles autorisés (null = tous), groupe]
-    $menu = [
-        ['Tableau de bord', 'dashboard', 'dashboard', 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-4H4zM14 7h6V4h-6z', null, 'Principal'],
-        ['Procès-verbaux', 'pvs.index', 'pvs.index|pvs.show|pvs.create|pvs.edit', 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', null, 'Principal'],
-        ['Importer des résultats', 'pvs.import', 'pvs.import', 'M12 16V4m0 0l-4 4m4-4l4 4M4 20h16', ['administrateur', 'agent_scolarite'], 'Principal'],
-        ['Étudiants', 'etudiants.index', 'etudiants.*', 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0', null, 'Principal'],
-        ['Référentiels', 'referentiels.index', 'referentiels.*', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', ['administrateur'], 'Administration'],
-        ['Utilisateurs', 'utilisateurs.index', 'utilisateurs.*', 'M16 11a3 3 0 100-6 3 3 0 000 6zM8 12a3 3 0 100-6 3 3 0 000 6zM2 20a6 6 0 0112 0M14 20a6 6 0 018 0', ['administrateur'], 'Administration'],
-        ['Journal', 'journal.index', 'journal.*', 'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z', ['administrateur'], 'Administration'],
+    $logo = file_exists(public_path('images/logo-eneam.png'));
+    $initiales = mb_strtoupper(collect(preg_split('/\s+/', trim($u->name)))->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->implode(''));
+    $brouillons = \App\Models\Pv::visiblePar($u)->where('statut', 'brouillon')->count();
+
+    $principal = [
+        ['Dashboard', 'dashboard', 'dashboard', 'home', ['administrateur', 'agent_scolarite', 'chef_departement']],
+        ['Procès-verbaux', 'pvs.index', 'pvs.index|pvs.show|pvs.create|pvs.edit', 'file', ['administrateur', 'agent_scolarite', 'chef_departement']],
+        ['Importer des résultats', 'pvs.import', 'pvs.import', 'upload', ['administrateur', 'agent_scolarite']],
+        ['Étudiants', 'etudiants.index', 'etudiants.*', 'users', ['administrateur', 'agent_scolarite', 'chef_departement']],
     ];
-    $groupe = null;
+    $admin = [
+        ['Référentiels', 'referentiels.index', 'referentiels.*', 'book', ['administrateur']],
+        ['Utilisateurs', 'utilisateurs.index', 'utilisateurs.*', 'user', ['administrateur']],
+        ['Journal', 'journal.index', 'journal.*', 'clock', ['administrateur']],
+    ];
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
@@ -19,75 +23,116 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ config('app.name', 'Gestion des PV') }}</title>
-    @fonts
+    <title>{{ $title ?? 'ENEAM' }} · Gestion des PV</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body class="bg-slate-100 font-sans text-slate-800 antialiased" x-data="{ open: false }">
-    <div class="flex min-h-screen">
+<body class="bg-surface font-sans text-slate-800 antialiased" x-data="{ sidebar: false }">
 
-        {{-- Menu latéral --}}
-        <aside :class="open ? 'translate-x-0' : '-translate-x-full'"
-            class="fixed inset-y-0 left-0 z-40 flex w-64 transform flex-col bg-sidebar text-white transition md:static md:translate-x-0">
-            <div class="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-                @if (file_exists(public_path('images/logo-eneam.png')))
-                    <img src="{{ asset('images/logo-eneam.png') }}" alt="ENEAM" class="h-10 w-10 rounded bg-white object-contain p-0.5">
-                @endif
-                <div>
-                    <p class="text-lg font-bold leading-tight">ENEAM</p>
-                    <p class="text-xs text-white/60">Gestion des PV</p>
-                </div>
-            </div>
-            <div class="flex h-1"><span class="flex-1 bg-primary"></span><span class="flex-1 bg-accent"></span><span class="flex-1 bg-danger"></span><span class="flex-1 bg-info"></span></div>
+    {{-- Fond sombre mobile --}}
+    <div x-show="sidebar" x-cloak @click="sidebar = false" class="fixed inset-0 z-30 bg-black/40 md:hidden"></div>
 
-            <nav class="flex-1 space-y-1 overflow-y-auto p-3">
-                @foreach ($menu as [$label, $route, $actif, $icone, $roles, $grp])
-                    @continue($roles && ! $u->isRole(...$roles))
-                    @if ($grp !== $groupe)
-                        <p class="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-white/40">{{ $grp }}</p>
-                        @php $groupe = $grp; @endphp
-                    @endif
+    {{-- ───────── Menu latéral (blanc) ───────── --}}
+    <aside :class="sidebar ? 'translate-x-0' : '-translate-x-full'"
+        class="fixed inset-y-0 left-0 z-40 flex w-60 -translate-x-full flex-col border-r border-line bg-white transition-transform md:translate-x-0">
+        <div class="flex h-16 items-center gap-3 px-5">
+            @if ($logo)
+                <img src="{{ asset('images/logo-eneam.png') }}" alt="ENEAM" class="h-9 w-9 object-contain">
+            @else
+                <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">E</span>
+            @endif
+            <span class="text-lg font-bold tracking-tight text-slate-900">ENEAM</span>
+        </div>
+
+        <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+            @foreach ($principal as [$label, $route, $actif, $icon, $roles])
+                @if ($u->isRole(...$roles))
                     <a href="{{ route($route) }}"
-                        class="flex items-center gap-3 rounded-lg border-l-4 px-3 py-2 text-sm font-medium transition
-                        {{ request()->routeIs(...explode('|', $actif)) ? 'border-accent bg-white/10 text-white' : 'border-transparent text-white/70 hover:bg-white/5 hover:text-white' }}">
-                        <svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icone }}" /></svg>
+                        class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs(...explode('|', $actif)) ? 'bg-brand-50 text-brand-600' : 'text-slate-700 hover:bg-slate-50' }}">
+                        <x-icon :name="$icon" />
                         {{ $label }}
                     </a>
+                @endif
+            @endforeach
+
+            @if ($u->isRole('administrateur'))
+                <p class="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wider text-slate-400">Administration</p>
+                @foreach ($admin as [$label, $route, $actif, $icon, $roles])
+                    @if ($u->isRole(...$roles))
+                        <a href="{{ route($route) }}"
+                            class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs(...explode('|', $actif)) ? 'bg-brand-50 text-brand-600' : 'text-slate-700 hover:bg-slate-50' }}">
+                            <x-icon :name="$icon" />
+                            {{ $label }}
+                        </a>
+                    @endif
                 @endforeach
-            </nav>
-        </aside>
+            @endif
+        </nav>
 
-        <div x-show="open" x-cloak @click="open = false" class="fixed inset-0 z-30 bg-black/40 md:hidden"></div>
-
-        <div class="flex min-w-0 flex-1 flex-col">
-            <header class="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 md:px-8">
-                <div class="flex items-center gap-3">
-                    <button @click="open = true" class="rounded p-1 text-slate-600 md:hidden" aria-label="Menu">
-                        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-                    </button>
-                    <h1 class="text-lg font-semibold">{{ $header ?? '' }}</h1>
-                </div>
-                <div class="flex items-center gap-3 text-sm">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary-dark">
-                        {{ mb_strtoupper(mb_substr($u->name, 0, 1)) }}
-                    </span>
-                    <span class="hidden text-right leading-tight sm:block">
-                        <span class="block font-medium">{{ $u->name }}</span>
-                        <span class="block text-xs capitalize text-slate-500">{{ str_replace('_', ' ', $u->role?->libelle) }}</span>
-                    </span>
-                    <form method="POST" action="{{ route('logout') }}">
-                        @csrf
-                        <button class="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-50">Déconnexion</button>
-                    </form>
-                </div>
-            </header>
-
-            <main class="flex-1 p-4 md:p-8">
-                <x-flash />
-                {{ $slot }}
-            </main>
+        <div class="border-t border-line p-3">
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit"
+                    class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+                    <x-icon name="logout" /> Déconnexion
+                </button>
+            </form>
         </div>
+    </aside>
+
+    <div class="md:pl-60">
+        {{-- ───────── Barre du haut ───────── --}}
+        <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white px-4 md:px-8">
+            <button type="button" @click="sidebar = true" class="rounded-lg p-2 text-slate-600 hover:bg-slate-50 md:hidden"
+                aria-label="Ouvrir le menu">
+                <x-icon name="menu" class="h-6 w-6" />
+            </button>
+
+            <form method="GET" action="{{ route('pvs.index') }}" class="relative w-full max-w-md">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input id="global-search" type="search" name="q" value="{{ request()->routeIs('pvs.index') ? request('q') : '' }}"
+                    placeholder="Rechercher un PV, un étudiant, un matricule…"
+                    class="w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-16 text-sm placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20">
+                <kbd class="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 sm:block">ctrl K</kbd>
+            </form>
+
+            <div class="ml-auto flex items-center gap-3">
+                <a href="{{ route('pvs.index', ['statut' => 'brouillon']) }}"
+                    class="relative rounded-lg border border-line bg-white p-2 text-slate-600 hover:bg-slate-50"
+                    title="PV en attente de validation">
+                    <x-icon name="bell" />
+                    @if ($brouillons > 0)
+                        <span class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-slate-900">{{ $brouillons }}</span>
+                    @endif
+                </a>
+
+                <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                    <button type="button" @click="open = !open" class="flex items-center gap-3 rounded-lg p-1 hover:bg-slate-50">
+                        <span class="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white">{{ $initiales }}</span>
+                        <span class="hidden text-left leading-tight sm:block">
+                            <span class="block text-sm font-semibold text-slate-900">{{ $u->name }}</span>
+                            <span class="block text-xs capitalize text-slate-500">{{ str_replace('_', ' ', $u->role?->libelle) }}</span>
+                        </span>
+                        <x-icon name="chevron" class="hidden h-4 w-4 text-slate-400 sm:block" />
+                    </button>
+                    <div x-show="open" x-cloak x-transition
+                        class="absolute right-0 mt-2 w-48 rounded-lg border border-line bg-white p-1 shadow-lg">
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit"
+                                class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                                <x-icon name="logout" class="h-4 w-4" /> Déconnexion
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="px-4 py-6 md:px-8">
+            <x-flash />
+            {{ $slot }}
+        </main>
     </div>
 </body>
 

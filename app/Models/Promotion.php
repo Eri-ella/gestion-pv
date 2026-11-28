@@ -2,20 +2,38 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Promotion extends Model
 {
     protected $fillable = ['annee_universitaire_id', 'filiere_id', 'niveau_id'];
 
-    protected function libelle(): Attribute
+    /** Promotions que l'utilisateur a le droit de voir (même règle que pour les PV). */
+    public function scopeVisiblePar(Builder $query, User $user): Builder
     {
-        return Attribute::get(fn () => implode(' · ', array_filter([
+        if ($user->isRole('administrateur', 'agent_scolarite')) {
+            return $query;
+        }
+
+        if (! $user->isRole('chef_departement') || ! $user->departement_id) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas(
+            'filiere',
+            fn (Builder $filieres) => $filieres->where('departement_id', $user->departement_id),
+        );
+    }
+
+    /** Ex. « GEST · L1 · 2025-2026 » (relations annee, filiere, niveau à charger pour éviter le N+1). */
+    public function getLibelleAttribute(): string
+    {
+        return implode(' · ', array_filter([
             $this->filiere?->code,
             $this->niveau?->libelle,
             $this->annee?->libelle,
-        ])));
+        ]));
     }
 
     public function annee()

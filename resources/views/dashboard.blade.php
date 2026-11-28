@@ -1,153 +1,173 @@
-<x-app-layout>
-    <x-slot name="header">Tableau de bord</x-slot>
-
+<x-app-layout title="Dashboard">
     @php
-        $s = $stats;
-        $pct = $s['pv_attendus'] > 0 ? round(100 * $s['pv_numerises'] / $s['pv_attendus']) : 0;
-        $peutAjouter = auth()->user()->isRole('administrateur', 'agent_scolarite');
+        $pctNum = $attendus > 0 ? round($numerises / $attendus * 100) : 0;
+        $pctVal = ($numerises + $brouillons) > 0 ? round($valides / max(1, $valides + $brouillons) * 100) : 0;
     @endphp
+
+    {{-- Titre + date --}}
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+            Bonjour {{ \Illuminate\Support\Str::of(auth()->user()->name)->before(' ') }} ! Voici l'état des PV de délibération
+        </h1>
+        <span class="rounded-lg border border-line bg-white px-4 py-2 text-sm text-slate-700">
+            Aujourd'hui, {{ now()->translatedFormat('j M Y') }}
+        </span>
+    </div>
 
     {{-- Cartes de statistiques --}}
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat-card label="PV numérisés" :value="$s['pv_numerises']" :hint="'sur ' . $s['pv_attendus'] . ' attendus'"
-            icon="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-        <x-stat-card label="PV validés" :value="$s['pv_valides']"
-            icon="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        <x-stat-card label="Étudiants référencés" :value="number_format($s['etudiants'], 0, ',', ' ')"
-            icon="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342" />
-        <x-stat-card label="Taux de réussite global" :value="$s['taux_global'] . ' %'"
-            icon="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+        <x-stat-card label="PV numérisés" :value="$numerises" :badge="$pctNum . ' %'" :tone="$pctNum >= 50 ? 'green' : 'yellow'"
+            :hint="'sur ' . $attendus . ' PV attendus'" />
+        <x-stat-card label="PV validés" :value="$valides" :badge="$pctVal . ' %'" tone="blue"
+            :hint="$brouillons . ' brouillon(s) en attente de validation'" />
+        <x-stat-card label="Étudiants référencés" :value="number_format($etudiants, 0, ',', ' ')"
+            :hint="'répartis dans ' . $promotionsAvecEtudiants . ' promotion(s)'" />
+        <x-stat-card label="Taux de réussite global" :value="$tauxGlobal !== null ? number_format($tauxGlobal, 1, ',', ' ') . ' %' : '—'"
+            :badge="$tauxGlobal !== null ? ($tauxGlobal >= 50 ? 'Satisfaisant' : 'À surveiller') : null"
+            :tone="$tauxGlobal !== null && $tauxGlobal < 50 ? 'red' : 'green'"
+            :hint="$admis . ' admis sur ' . $decisions . ' décision(s)'" />
     </div>
 
     {{-- Graphiques --}}
-    <div class="mt-6 grid gap-6 lg:grid-cols-3">
-        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+    <div class="mt-6 grid gap-4 lg:grid-cols-3">
+        <x-card class="p-6 lg:col-span-2">
             <h2 class="font-semibold text-slate-900">Taux de réussite par filière et par année</h2>
-            <p class="mb-4 text-sm text-slate-500">Étudiants admis / étudiants avec décision</p>
-            @if (count($chartTaux['datasets']))
-                <div class="h-72"><canvas id="chartTaux"></canvas></div>
-            @else
-                <p class="py-16 text-center text-sm text-slate-400">Aucun résultat saisi pour le moment.</p>
-            @endif
-        </div>
+            <p class="mt-0.5 text-sm text-slate-500">Étudiants admis / étudiants avec décision</p>
 
-        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            @if (count($graphique['labels']))
+                <div class="relative mt-4 h-72"><canvas id="chart-reussite"></canvas></div>
+            @else
+                <p class="mt-10 pb-10 text-center text-sm text-slate-500">Aucune décision enregistrée pour le moment.</p>
+            @endif
+        </x-card>
+
+        <x-card class="p-6">
             <h2 class="font-semibold text-slate-900">Numérisation des PV</h2>
-            <p class="mb-4 text-sm text-slate-500">{{ $pct }} % des PV attendus sont numérisés</p>
-            <div class="mx-auto h-56 max-w-xs"><canvas id="chartScan"></canvas></div>
-        </div>
+            <p class="mt-0.5 text-sm text-slate-500">{{ $pctNum }} % des PV attendus sont numérisés</p>
+
+            @if ($attendus > 0)
+                <div class="relative mx-auto mt-4 h-52 w-52"><canvas id="chart-numerisation"></canvas></div>
+                <ul class="mt-5 space-y-2 text-sm">
+                    <li class="flex items-center justify-between">
+                        <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-brand-600"></span>Numérisés</span>
+                        <span class="font-semibold">{{ $donut['numerises'] }}</span>
+                    </li>
+                    <li class="flex items-center justify-between">
+                        <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-accent"></span>Restants à numériser</span>
+                        <span class="font-semibold">{{ $donut['restants'] }}</span>
+                    </li>
+                </ul>
+            @else
+                <p class="mt-10 pb-10 text-center text-sm text-slate-500">Aucune promotion enregistrée.</p>
+            @endif
+        </x-card>
     </div>
 
-    {{-- Tableaux --}}
-    <div class="mt-6 grid gap-6 lg:grid-cols-3">
-        <div class="rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
-            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+    {{-- Listes --}}
+    <div class="mt-6 grid gap-4 lg:grid-cols-3">
+        <x-card class="overflow-hidden lg:col-span-2">
+            <div class="flex items-center justify-between px-6 py-4">
                 <h2 class="font-semibold text-slate-900">Derniers PV</h2>
-                <a href="{{ route('pvs.index') }}" class="text-sm font-medium text-brand-600 hover:underline">Tout
-                    voir</a>
+                <a href="{{ route('pvs.index') }}" class="text-sm font-medium text-brand-600 hover:underline">Tout voir</a>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
-                    <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                    <thead class="bg-surface text-left text-xs uppercase tracking-wide text-slate-500">
                         <tr>
-                            <th class="px-5 py-3">Référence</th>
-                            <th class="px-5 py-3">Promotion</th>
-                            <th class="px-5 py-3">Statut</th>
-                            <th class="px-5 py-3">Scan</th>
+                            <th class="px-6 py-2.5 font-medium">Référence</th>
+                            <th class="px-6 py-2.5 font-medium">Promotion</th>
+                            <th class="px-6 py-2.5 text-right font-medium">Résultats</th>
+                            <th class="px-6 py-2.5 font-medium">Statut</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse ($derniersPv as $pv)
-                            <tr>
-                                <td class="px-5 py-3 font-medium">
-                                    <a href="{{ route('pvs.show', $pv) }}"
-                                        class="text-brand-700 hover:underline">{{ $pv->reference }}</a>
-                                </td>
-                                <td class="px-5 py-3 text-slate-600">{{ $pv->promotion->libelle }}</td>
-                                <td class="px-5 py-3"><x-badge-statut :statut="$pv->statut" /></td>
-                                <td class="px-5 py-3 text-slate-600">{{ $pv->fichier_path ? 'Oui' : '—' }}</td>
+                    <tbody class="divide-y divide-line">
+                        @forelse ($recents as $pv)
+                            <tr class="hover:bg-surface/60">
+                                <td class="px-6 py-3 font-medium"><a href="{{ route('pvs.show', $pv) }}" class="text-slate-900 hover:text-brand-600">{{ $pv->reference }}</a></td>
+                                <td class="px-6 py-3 text-slate-600">{{ $pv->promotion->libelle }}</td>
+                                <td class="px-6 py-3 text-right">{{ $pv->resultats_count }}</td>
+                                <td class="px-6 py-3"><x-badge-statut :statut="$pv->statut" /></td>
                             </tr>
                         @empty
-                            <tr>
-                                <td colspan="4" class="px-5 py-8 text-center text-slate-400">Aucun PV pour le moment.
-                                </td>
-                            </tr>
+                            <tr><td colspan="4" class="px-6 py-8 text-center text-slate-500">Aucun PV pour le moment.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-        </div>
+        </x-card>
 
-        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 class="font-semibold text-slate-900">PV manquants</h2>
-            <p class="mb-3 text-sm text-slate-500">Promotions sans PV.</p>
-            <ul class="divide-y divide-slate-100">
-                @forelse ($pvManquants as $p)
-                    <li class="flex items-center justify-between py-2 text-sm">
-                        <span>{{ $p->libelle }}</span>
-                        @if ($peutAjouter)
-                            <a href="{{ route('pvs.create', ['promotion_id' => $p->id]) }}"
-                                class="font-medium text-brand-600 hover:underline">Ajouter</a>
+        <x-card class="p-6">
+            <h2 class="font-semibold text-slate-900">PV à numériser</h2>
+            <p class="mt-0.5 text-sm text-slate-500">Promotions sans PV ou sans scan</p>
+            <ul class="mt-4 space-y-2">
+                @forelse ($aNumeriser as $promo)
+                    <li class="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+                        <span class="truncate text-slate-700">{{ $promo->libelle }}</span>
+                        @if (auth()->user()->isRole('administrateur', 'agent_scolarite'))
+                            <a class="shrink-0 font-medium text-brand-600 hover:underline"
+                                href="{{ $promo->pv ? route('pvs.edit', $promo->pv) : route('pvs.create', ['promotion_id' => $promo->id]) }}">
+                                {{ $promo->pv ? 'Ajouter le scan' : 'Créer' }}
+                            </a>
                         @endif
                     </li>
                 @empty
-                    <li class="py-2 text-sm text-brand-700">Tous les PV attendus sont présents.</li>
+                    <li class="py-6 text-center text-sm text-slate-500">Tous les PV attendus sont numérisés 🎉</li>
                 @endforelse
             </ul>
-        </div>
+        </x-card>
     </div>
 
-    @push('scripts')
-        <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                const css = getComputedStyle(document.documentElement);
-                const c = (name) => css.getPropertyValue(name).trim();
-                const palette = [c('--color-brand-600'), c('--color-accent'), '#94a3b8'];
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const css = getComputedStyle(document.documentElement);
+            const couleur = (nom) => css.getPropertyValue('--color-' + nom).trim();
+            const palette = [couleur('brand-600'), couleur('accent'), couleur('info'), couleur('danger'), couleur('brand-400')];
 
-                const taux = @js($chartTaux);
-                const elTaux = document.getElementById('chartTaux');
-                if (elTaux) {
-                    new Chart(elTaux, {
-                        type: 'bar',
-                        data: {
-                            labels: taux.labels,
-                            datasets: taux.datasets.map((d, i) => ({
-                                ...d,
-                                backgroundColor: palette[i % palette.length],
-                                borderRadius: 4,
-                                maxBarThickness: 36,
-                            })),
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            scales: {
-                                y: { min: 0, max: 100, ticks: { callback: (v) => v + ' %' }, grid: { color: '#f1f5f9' } },
-                                x: { grid: { display: false } },
-                            },
-                            plugins: { legend: { position: 'bottom' } },
-                        },
-                    });
-                }
-
-                new Chart(document.getElementById('chartScan'), {
-                    type: 'doughnut',
+            const reussite = @js($graphique);
+            const canvasReussite = document.getElementById('chart-reussite');
+            if (canvasReussite) {
+                new Chart(canvasReussite, {
+                    type: 'bar',
                     data: {
-                        labels: ['Numérisés', 'Manquants'],
-                        datasets: [{
-                            data: [{{ $s['pv_numerises'] }}, {{ max(0, $s['pv_attendus'] - $s['pv_numerises']) }}],
-                            backgroundColor: [c('--color-brand-600'), '#e2e8f0'],
-                            borderWidth: 0,
-                        }],
+                        labels: reussite.labels,
+                        datasets: reussite.datasets.map((d, i) => ({
+                            ...d,
+                            backgroundColor: palette[i % palette.length],
+                            borderRadius: 6,
+                            maxBarThickness: 36,
+                        })),
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        cutout: '70%',
-                        plugins: { legend: { position: 'bottom' } },
+                        scales: {
+                            y: { min: 0, max: 100, ticks: { callback: (v) => v + ' %' }, grid: { color: couleur('line') } },
+                            x: { grid: { display: false } },
+                        },
+                        plugins: {
+                            legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                            tooltip: { callbacks: { label: (c) => `${c.dataset.label} : ${c.parsed.y} %` } },
+                        },
                     },
                 });
-            });
-        </script>
-    @endpush
+            }
+
+            const donut = @js($donut);
+            const canvasDonut = document.getElementById('chart-numerisation');
+            if (canvasDonut) {
+                new Chart(canvasDonut, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Numérisés', 'Restants à numériser'],
+                        datasets: [{
+                            data: [donut.numerises, donut.restants],
+                            backgroundColor: [couleur('brand-600'), couleur('accent')],
+                            borderWidth: 0,
+                        }],
+                    },
+                    options: { cutout: '72%', plugins: { legend: { display: false } } },
+                });
+            }
+        });
+    </script>
 </x-app-layout>
