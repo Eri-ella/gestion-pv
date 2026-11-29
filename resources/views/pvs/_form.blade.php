@@ -1,9 +1,4 @@
 @php $pv = $pv ?? null; @endphp
-@php
-    $promotions = $promotions ?? collect([
-        (object) ['id' => 1, 'libelle' => '2025-2026 · EGP · L1'],
-    ]);
-@endphp
 
 <form method="POST" action="{{ $action }}" enctype="multipart/form-data" class="space-y-6">
     @csrf
@@ -17,22 +12,88 @@
             <x-input-error :messages="$errors->get('reference')" class="mt-1" />
         </div>
         <div>
-            <x-input-label for="promotion_id" value="Promotion" />
-            <x-select id="promotion_id" name="promotion_id" class="mt-1 w-full" required>
-                <option value="">Choisir…</option>
-                @foreach ($promotions as $p)
-                    <option value="{{ $p->id }}" @selected(old('promotion_id', $pv?->promotion_id ?? request('promotion_id')) == $p->id)>{{ $p->libelle }}</option>
-                @endforeach
+            <x-input-label for="session" value="Session" />
+            <x-select id="session" name="session" class="mt-1 w-full" required>
+                <option value="normale" @selected(old('session', $pv?->session) === 'normale')>Normale</option>
+                <option value="rattrapage" @selected(old('session', $pv?->session) === 'rattrapage')>Rattrapage</option>
             </x-select>
+        </div>
+
+        {{-- Promotion : 4 listes distinctes (année, filière, niveau, semestre) --}}
+        @php
+            $promoData = $promotions->map(fn($p) => [
+                'id' => $p->id,
+                'annee' => $p->annee_id,
+                'filiere' => $p->filiere_id,
+                'niveau' => $p->niveau_id,
+                'semestre' => $p->semestre_id,
+            ])->values();
+            $init = $promoData->firstWhere('id', (int) old('promotion_id', $pv?->promotion_id ?? request('promotion_id')));
+        @endphp
+
+        <div class="sm:col-span-2" x-data="{
+                promos: @js($promoData),
+                annee: '{{ $init['annee'] ?? '' }}',
+                filiere: '{{ $init['filiere'] ?? '' }}',
+                niveau: '{{ $init['niveau'] ?? '' }}',
+                semestre: '{{ $init['semestre'] ?? '' }}',
+                get id() {
+                    const p = this.promos.find(p => p.annee == this.annee && p.filiere == this.filiere && p.niveau == this.niveau && p.semestre == this.semestre);
+                    return p ? p.id : '';
+                },
+                get complet() { return this.annee && this.filiere && this.niveau && this.semestre; }
+            }">
+            <input type="hidden" name="promotion_id" :value="id">
+            <div class="grid gap-3 sm:grid-cols-4">
+                <div>
+                    <x-input-label value="Année" />
+                    <x-select x-model="annee" class="mt-1 w-full">
+                        <option value="">Choisir…</option>
+                        @foreach ($promotions->pluck('annee')->unique('id') as $a)
+                            <option value="{{ $a->id }}">{{ $a->libelle }}</option>
+                        @endforeach
+                    </x-select>
+                </div>
+                <div>
+                    <x-input-label value="Filière" />
+                    <x-select x-model="filiere" class="mt-1 w-full">
+                        <option value="">Choisir…</option>
+                        @foreach ($promotions->pluck('filiere')->unique('id') as $f)
+                            <option value="{{ $f->id }}">{{ $f->code }}</option>
+                        @endforeach
+                    </x-select>
+                </div>
+                <div>
+                    <x-input-label value="Niveau" />
+                    <x-select x-model="niveau" class="mt-1 w-full">
+                        <option value="">Choisir…</option>
+                        @foreach ($promotions->pluck('niveau')->unique('id') as $n)
+                            <option value="{{ $n->id }}">{{ $n->code }}</option>
+                        @endforeach
+                    </x-select>
+                </div>
+                <div>
+                    <x-input-label value="Semestre" />
+                    <x-select x-model="semestre" class="mt-1 w-full">
+                        <option value="">Choisir…</option>
+                        @foreach ($promotions->pluck('semestre')->unique('id') as $s)
+                            <option value="{{ $s->id }}">{{ $s->code }}</option>
+                        @endforeach
+                    </x-select>
+                </div>
+            </div>
+            <p x-show="complet && !id" x-cloak class="mt-2 text-sm text-red-600">Cette promotion n'existe pas. Demande à
+                l'administrateur de la créer.</p>
             <x-input-error :messages="$errors->get('promotion_id')" class="mt-1" />
         </div>
+
         <div>
             <x-input-label for="date_deliberation" value="Date de délibération" />
             <x-text-input id="date_deliberation" type="date" name="date_deliberation" class="mt-1 w-full"
                 :value="old('date_deliberation', $pv?->date_deliberation?->format('Y-m-d'))" required />
             <x-input-error :messages="$errors->get('date_deliberation')" class="mt-1" />
         </div>
-        <div class="sm:col-span-2">
+        <div>
             <x-input-label for="president_jury" value="Président du jury" />
             <x-text-input id="president_jury" name="president_jury" class="mt-1 w-full" :value="old('president_jury', $pv?->president_jury)" required />
         </div>
@@ -76,6 +137,6 @@
 
     <div class="flex gap-2">
         <x-btn>Enregistrer</x-btn>
-        <x-btn variant="secondary" :href="$pv ? route('pvs.show', $pv->id) : route('pvs.index')">Annuler</x-btn>
+        <x-btn variant="secondary" :href="$pv ? route('pvs.show', $pv) : route('pvs.index')">Annuler</x-btn>
     </div>
 </form>

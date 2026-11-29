@@ -2,25 +2,32 @@
     <x-slot name="header">Tableau de bord</x-slot>
 
     @php
-        $stats = $stats ?? [
-            'pv_numerises' => 8,
-            'pv_attendus' => 12,
-            'pv_total' => 6,
-            'etudiants' => 184,
-            'taux_global' => 72,
-        ];
-        $tauxParFiliere = $tauxParFiliere ?? collect([
-            (object) ['filiere' => 'EGP', 'annee' => '2025-2026', 'taux' => 72],
-        ]);
-        $pvManquants = $pvManquants ?? collect([
-            (object) ['id' => 1, 'libelle' => '2025-2026 · EGP · L1'],
-        ]);
         $pct = $stats['pv_attendus'] > 0 ? round(100 * $stats['pv_numerises'] / $stats['pv_attendus']) : 0;
     @endphp
 
+    {{-- Date du jour et filtre de période (envoyé en GET : ?du=...&au=...) --}}
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <p class="text-sm text-slate-500">Aujourd'hui : <span
+                class="font-medium text-slate-700">{{ now()->translatedFormat('l d F Y') }}</span></p>
+        <form method="GET" action="{{ route('dashboard') }}" class="flex flex-wrap items-end gap-2">
+            <div>
+                <x-input-label for="du" value="Du" />
+                <x-text-input id="du" type="date" name="du" class="mt-1" :value="request('du')" />
+            </div>
+            <div>
+                <x-input-label for="au" value="Au" />
+                <x-text-input id="au" type="date" name="au" class="mt-1" :value="request('au')" />
+            </div>
+            <x-btn>Appliquer</x-btn>
+            @if (request('du') || request('au'))
+                <x-btn variant="secondary" :href="route('dashboard')">Réinitialiser</x-btn>
+            @endif
+        </form>
+    </div>
+
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat-card label="PV numérisés" :value="$stats['pv_numerises']" :hint="'sur ' . $stats['pv_attendus'] . ' attendus'" />
-        <x-stat-card label="PV enregistrés" :value="$stats['pv_total']" />
+        <x-stat-card label="PV validés" :value="$stats['pv_total']" />
         <x-stat-card label="Étudiants référencés" :value="number_format($stats['etudiants'], 0, ',', ' ')" />
         <x-stat-card label="Taux de réussite global" :value="$stats['taux_global'] . ' %'" />
     </div>
@@ -58,12 +65,12 @@
 
         <div class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="mb-1 font-semibold">PV manquants</h2>
-            <p class="mb-4 text-sm text-slate-500">Promotions sans PV annuel.</p>
+            <p class="mb-4 text-sm text-slate-500">Promotions sans PV de session normale.</p>
             <ul class="divide-y divide-slate-100">
                 @forelse ($pvManquants as $p)
                     <li class="flex items-center justify-between py-2 text-sm">
                         <span>{{ $p->libelle }}</span>
-                        @if (in_array(auth()->user()->role?->libelle, ['administrateur', 'agent_scolarite'], true))
+                        @if (auth()->user()->aRole('administrateur', 'agent_scolarite'))
                             <a href="{{ route('pvs.create', ['promotion_id' => $p->id]) }}"
                                 class="text-indigo-600 hover:underline">Ajouter</a>
                         @endif
