@@ -14,7 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -36,15 +37,13 @@ class ImportController extends Controller
             'annees' => AnneeUniversitaire::orderByDesc('libelle')->get(),
             'filieres' => Filiere::orderBy('libelle')->get(),
             'niveaux' => Niveau::orderBy('ordre')->get(),
-            'semestres' => Pv::SEMESTRES,
-            'sessions' => Pv::SESSIONS,
+
             'excelDispo' => ResultatImporter::excelDisponible(),
             'defaut' => [
                 'annee_id' => (string) ($promotion?->annee_universitaire_id ?? $courante?->id ?? ''),
                 'filiere_id' => (string) ($promotion?->filiere_id ?? ''),
                 'niveau_id' => (string) ($promotion?->niveau_id ?? ''),
-                'semestre' => in_array($request->input('semestre'), Pv::SEMESTRES, true) ? $request->input('semestre') : 'S1',
-                'session' => in_array($request->input('session'), Pv::SESSIONS, true) ? $request->input('session') : 'normale',
+                'classe' => $promotion?->classe ?? 'A',
             ],
         ]);
     }
@@ -61,8 +60,8 @@ class ImportController extends Controller
             'lignes.*.annee_id' => ['required', 'exists:annee_universitaires,id'],
             'lignes.*.filiere_id' => ['required', 'exists:filieres,id'],
             'lignes.*.niveau_id' => ['required', 'exists:niveaux,id'],
-            'lignes.*.semestre' => ['required', Rule::in(Pv::SEMESTRES)],
-            'lignes.*.session' => ['required', Rule::in(Pv::SESSIONS)],
+            'lignes.*.classe' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9]+$/'],
+            'lignes.*.classe.required' => 'Indiquez la classe de chaque fichier.',
         ], [
             'fichiers.required' => 'Ajoutez au moins un fichier.',
             'fichiers.*.mimes' => 'Formats acceptés : .xlsx, .xls, .csv.',
@@ -89,8 +88,7 @@ class ImportController extends Controller
                 'annee_id' => (int) $cible['annee_id'],
                 'filiere_id' => (int) $cible['filiere_id'],
                 'niveau_id' => (int) $cible['niveau_id'],
-                'semestre' => $cible['semestre'],
-                'session' => $cible['session'],
+                'classe' => Str::upper(trim($cible['classe'])),
             ];
             $items[] = $item;
 
@@ -98,16 +96,13 @@ class ImportController extends Controller
                 'annee_universitaire_id' => $item['annee_id'],
                 'filiere_id' => $item['filiere_id'],
                 'niveau_id' => $item['niveau_id'],
+                'classe' => $item['classe'],
             ])->first();
 
             $apercu = [
                 'nom' => $item['nom'],
                 'cible' => $this->libelleCible($item),
-                'pv_existe' => $promotion && Pv::where([
-                    'promotion_id' => $promotion->id,
-                    'semestre' => $item['semestre'],
-                    'session' => $item['session'],
-                ])->exists(),
+                'pv_existe' => $promotion && Pv::where('promotion_id', $promotion->id)->exists(),
                 'erreur_fichier' => null,
                 'lignes' => [], 'total' => 0, 'valides' => 0, 'rejetees' => 0,
             ];
@@ -162,10 +157,11 @@ class ImportController extends Controller
                         'annee_universitaire_id' => $item['annee_id'],
                         'filiere_id' => $item['filiere_id'],
                         'niveau_id' => $item['niveau_id'],
+                        'classe' => $item['classe'],
                     ]);
                     $pv = Pv::firstOrCreate(
-                        ['promotion_id' => $promotion->id, 'semestre' => $item['semestre'], 'session' => $item['session']],
-                        ['reference' => $this->nouvelleReference($item), 'cree_par' => $user->id, 'statut' => 'brouillon'],
+                        ['promotion_id' => $promotion->id],
+                        ['reference' => $promotion->referencePv(), 'cree_par' => $user->id, 'statut' => 'brouillon'],
                     );
 
                     $verrouille = in_array($pv->statut, ['valide', 'archive'], true);
@@ -232,9 +228,9 @@ class ImportController extends Controller
             abort_unless(ResultatImporter::excelDisponible(), 404, 'Bibliothèque Excel non installée.');
 
             return response()->streamDownload(function () use ($entetes, $exemples) {
-                $classeur = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+                $classeur = new Spreadsheet;
                 $classeur->getActiveSheet()->fromArray([$entetes, ...$exemples]);
-                (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($classeur))->save('php://output');
+                (new Xlsx($classeur))->save('php://output');
             }, 'modele-import-resultats.xlsx');
         }
 
@@ -260,36 +256,12 @@ class ImportController extends Controller
 
     private function libelleCible(array $item): string
     {
-        $annee = AnneeUniversitaire::find($item['annee_id']);
-        $filiere = Filiere::find($item['filiere_id']);
-        $niveau = Niveau::find($item['niveau_id']);
-
         return sprintf(
-            '%s · %s · %s — %s · %s',
-            $filiere?->code,
-            $niveau?->libelle,
-            $annee?->libelle,
-            $item['semestre'] === 'annuel' ? 'Annuel' : $item['semestre'],
-            ucfirst($item['session']),
-        );
-    }
-
-    private function nouvelleReference(array $item): string
-    {
-        $base = sprintf(
-            'PV-%s-%s-%s-%s-%s',
-            AnneeUniversitaire::find($item['annee_id'])?->libelle,
+            '%s%s-%s-%s',
             Filiere::find($item['filiere_id'])?->code,
             Niveau::find($item['niveau_id'])?->ordre,
-            $item['semestre'],
-            $item['session'] === 'rattrapage' ? 'R' : 'N',
+            $item['classe'],
+            AnneeUniversitaire::find($item['annee_id'])?->libelle,
         );
-
-        $reference = $base;
-        for ($i = 2; Pv::where('reference', $reference)->exists(); $i++) {
-            $reference = $base.'-'.$i;
-        }
-
-        return $reference;
     }
 }

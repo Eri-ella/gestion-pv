@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AnneeUniversitaire;
 use App\Models\Etudiant;
 use App\Models\Promotion;
 use App\Models\Pv;
@@ -18,11 +19,13 @@ class DashboardController extends Controller
         abort_unless($user instanceof User, 403);
 
         $pvs = fn () => Pv::visiblePar($user);
+        $courante = AnneeUniversitaire::where('courante', true)->value('id');
+        $promotionsCourantes = fn () => Promotion::visiblePar($user)->where('annee_universitaire_id', $courante);
 
         // PV attendus = une promotion = un PV
-        $attendus = Promotion::visiblePar($user)->count();
+        $attendus = $promotionsCourantes()->count();
         // Une promotion est « numérisée » dès qu'au moins un de ses PV a un scan
-        $numerises = Promotion::visiblePar($user)
+        $numerises = $promotionsCourantes()
             ->whereHas('pvs', fn (Builder $p) => $p->whereNotNull('fichier_path'))
             ->count();
         $valides = $pvs()->whereIn('statut', ['valide', 'archive'])->count();
@@ -67,7 +70,7 @@ class DashboardController extends Controller
         ];
 
         // Promotions sans PV, ou dont le PV n'a pas encore de scan
-        $aNumeriser = Promotion::visiblePar($user)
+        $aNumeriser = $promotionsCourantes()
             ->with(['annee', 'filiere', 'niveau', 'pv'])
             ->whereDoesntHave('pvs', fn (Builder $p) => $p->whereNotNull('fichier_path'))
             ->limit(6)

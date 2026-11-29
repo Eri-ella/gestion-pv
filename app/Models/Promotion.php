@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Promotion extends Model
 {
-    protected $fillable = ['annee_universitaire_id', 'filiere_id', 'niveau_id'];
+    protected $fillable = ['annee_universitaire_id', 'filiere_id', 'niveau_id', 'classe'];
 
     /** Promotions que l'utilisateur a le droit de voir (même règle que pour les PV). */
     public function scopeVisiblePar(Builder $query, User $user): Builder
@@ -32,8 +32,17 @@ class Promotion extends Model
         return implode(' · ', array_filter([
             $this->filiere?->code,
             $this->niveau?->libelle,
+            $this->classe ? 'Classe '.$this->classe : null,
             $this->annee?->libelle,
         ]));
+    }
+
+    /** Ex. « IG2-A-2026-2027 » */
+    public function referencePv(): string
+    {
+        $this->loadMissing(['filiere', 'niveau', 'annee']);
+
+        return $this->filiere->code.$this->niveau->ordre.'-'.$this->classe.'-'.$this->annee->libelle;
     }
 
     public function annee()
@@ -56,10 +65,9 @@ class Promotion extends Model
         return $this->hasMany(Etudiant::class);
     }
 
-    /** Dernier PV de la promotion (une promotion peut en avoir plusieurs : semestres, sessions). */
     public function pv()
     {
-        return $this->hasOne(Pv::class)->latestOfMany();
+        return $this->hasOne(Pv::class);
     }
 
     public function pvs()

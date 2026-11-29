@@ -1,5 +1,5 @@
 <x-app-layout title="Procès-verbaux">
-    <x-page-header title="Procès-verbaux" subtitle="Recherche multicritère : référence, étudiant, matricule, filière, année, niveau, semestre, session, décision.">
+    <x-page-header title="Procès-verbaux" subtitle="Recherche multicritère : référence, étudiant, matricule, filière, année, niveau, classe, décision.">
         <x-slot:actions>
             @if (auth()->user()->isRole('administrateur', 'agent_scolarite'))
                 <x-btn variant="secondary" :href="route('pvs.import')"><x-icon name="upload" class="h-4 w-4" /> Importer</x-btn>
@@ -14,7 +14,7 @@
             <x-select name="annee_id" class="w-full">
                 <option value="">Toutes les années</option>
                 @foreach ($annees as $a)
-                    <option value="{{ $a->id }}" @selected(request('annee_id') == $a->id)>{{ $a->libelle }}</option>
+                    <option value="{{ $a->id }}" @selected((string) $anneeId === (string) $a->id)>{{ $a->libelle }}</option>
                 @endforeach
             </x-select>
             <x-select name="filiere_id" class="w-full">
@@ -29,6 +29,12 @@
                     <option value="{{ $n->id }}" @selected(request('niveau_id') == $n->id)>{{ $n->libelle }}</option>
                 @endforeach
             </x-select>
+            <x-select name="classe" class="w-full">
+                <option value="">Toutes les classes</option>
+                @foreach ($classes as $c)
+                    <option value="{{ $c }}" @selected(request('classe') === $c)>Classe {{ $c }}</option>
+                @endforeach
+            </x-select>
             <x-select name="decision" class="w-full">
                 <option value="">Toutes les décisions</option>
                 @foreach (['admis' => 'Admis', 'ajourne' => 'Ajourné', 'rattrapage' => 'Rattrapage'] as $k => $l)
@@ -39,18 +45,6 @@
                 <option value="">Tous les statuts</option>
                 @foreach (['brouillon' => 'Brouillon', 'valide' => 'Validé', 'archive' => 'Archivé'] as $k => $l)
                     <option value="{{ $k }}" @selected(request('statut') === $k)>{{ $l }}</option>
-                @endforeach
-            </x-select>
-            <x-select name="semestre" class="w-full">
-                <option value="">Tous les semestres</option>
-                @foreach (\App\Models\Pv::SEMESTRES as $sem)
-                    <option value="{{ $sem }}" @selected(request('semestre') === $sem)>{{ $sem === 'annuel' ? 'Annuel' : $sem }}</option>
-                @endforeach
-            </x-select>
-            <x-select name="session" class="w-full">
-                <option value="">Toutes les sessions</option>
-                @foreach (\App\Models\Pv::SESSIONS as $ses)
-                    <option value="{{ $ses }}" @selected(request('session') === $ses)>{{ ucfirst($ses) }}</option>
                 @endforeach
             </x-select>
             <div class="flex gap-2 sm:col-span-2 lg:col-span-3 lg:justify-end">
@@ -66,7 +60,7 @@
                 <thead class="bg-surface text-left text-xs uppercase tracking-wide text-slate-500">
                     <tr>
                         <th class="px-5 py-3 font-medium">Référence</th>
-                        <th class="px-5 py-3 font-medium">Promotion</th>
+                        <th class="px-5 py-3 font-medium">Classe</th>
                         <th class="px-5 py-3 font-medium">Délibération</th>
                         <th class="px-5 py-3 text-right font-medium">Résultats</th>
                         <th class="px-5 py-3 font-medium">Scan</th>
@@ -75,10 +69,23 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
+                    @php $groupe = null; @endphp
                     @forelse ($pvs as $pv)
+                        @php
+                            $p = $pv->promotion;
+                            $cle = $p->annee->libelle.'|'.$p->niveau->id.'|'.$p->filiere->id;
+                        @endphp
+                        @if ($cle !== $groupe)
+                            <tr class="bg-surface">
+                                <td colspan="7" class="px-5 py-2 text-xs font-semibold text-slate-600">
+                                    {{ $p->annee->libelle }} · {{ $p->niveau->libelle }} · {{ $p->filiere->code }} — {{ $p->filiere->libelle }}
+                                </td>
+                            </tr>
+                            @php $groupe = $cle; @endphp
+                        @endif
                         <tr class="hover:bg-surface/60">
                             <td class="px-5 py-3 font-medium text-slate-900">{{ $pv->reference }}</td>
-                            <td class="px-5 py-3 text-slate-600">{{ $pv->promotion->libelle }} <span class="text-xs text-slate-400">· {{ $pv->periode }}</span></td>
+                            <td class="px-5 py-3 text-slate-600">Classe {{ $pv->promotion->classe }}</td>
                             <td class="px-5 py-3 text-slate-600">{{ $pv->date_deliberation?->format('d/m/Y') ?? '—' }}</td>
                             <td class="px-5 py-3 text-right">{{ $pv->resultats->count() }}</td>
                             <td class="px-5 py-3">

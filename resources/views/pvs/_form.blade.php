@@ -33,53 +33,27 @@
             <h2 class="font-semibold text-slate-900">Informations du PV</h2>
 
             <div>
-                <x-input-label for="promotion_id" value="Promotion (année · filière · niveau)" />
+                <x-input-label for="promotion_id" value="Promotion (filière · niveau · classe · année)" />
                 <x-select id="promotion_id" name="promotion_id" class="mt-1 w-full" required>
                     <option value="">— Choisir —</option>
                     @foreach ($promotions as $p)
                         <option value="{{ $p->id }}" @selected($selectedPromotion == $p->id)>{{ $p->libelle }}</option>
                     @endforeach
                 </x-select>
+                <p class="mt-1 text-xs text-slate-500">
+                    Référence générée automatiquement (ex. IG2-A-2026-2027)@if (isset($pv)) — Référence actuelle : {{ $pv->reference }}@endif
+                </p>
                 <x-input-error :messages="$errors->get('promotion_id')" class="mt-1" />
                 @if ($promotions->isEmpty())
                     <p class="mt-1 text-xs text-slate-500">Aucune promotion disponible : elles sont créées automatiquement lors de l’import des résultats.</p>
                 @endif
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                    <x-input-label for="semestre" value="Semestre" />
-                    <x-select id="semestre" name="semestre" class="mt-1 w-full" required>
-                        @foreach (\App\Models\Pv::SEMESTRES as $s)
-                            <option value="{{ $s }}" @selected(old('semestre', $pv->semestre ?? 'S1') === $s)>{{ $s === 'annuel' ? 'Annuel' : $s }}</option>
-                        @endforeach
-                    </x-select>
-                    <x-input-error :messages="$errors->get('semestre')" class="mt-1" />
-                </div>
-                <div>
-                    <x-input-label for="session" value="Session" />
-                    <x-select id="session" name="session" class="mt-1 w-full" required>
-                        @foreach (\App\Models\Pv::SESSIONS as $s)
-                            <option value="{{ $s }}" @selected(old('session', $pv->session ?? 'normale') === $s)>{{ ucfirst($s) }}</option>
-                        @endforeach
-                    </x-select>
-                    <x-input-error :messages="$errors->get('session')" class="mt-1" />
-                </div>
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                    <x-input-label for="reference" value="Référence" />
-                    <x-text-input id="reference" name="reference" :value="old('reference', $pv->reference ?? '')" required class="mt-1 w-full"
-                        placeholder="PV-2025-2026-GEST-1" />
-                    <x-input-error :messages="$errors->get('reference')" class="mt-1" />
-                </div>
-                <div>
-                    <x-input-label for="date_deliberation" value="Date de délibération" />
-                    <x-text-input id="date_deliberation" type="date" name="date_deliberation"
-                        :value="old('date_deliberation', isset($pv) ? $pv->date_deliberation?->format('Y-m-d') : '')" class="mt-1 w-full" />
-                    <x-input-error :messages="$errors->get('date_deliberation')" class="mt-1" />
-                </div>
+            <div>
+                <x-input-label for="date_deliberation" value="Date de délibération" />
+                <x-text-input id="date_deliberation" type="date" name="date_deliberation"
+                    :value="old('date_deliberation', isset($pv) ? $pv->date_deliberation?->format('Y-m-d') : '')" class="mt-1 w-full" />
+                <x-input-error :messages="$errors->get('date_deliberation')" class="mt-1" />
             </div>
         </x-card>
 

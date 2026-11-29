@@ -9,12 +9,12 @@
         $taux = $decisions->count() ? round($decisions->where('decision', 'admis')->count() / $decisions->count() * 100, 1) : null;
     @endphp
 
-    <x-page-header :title="$pv->reference" :subtitle="$pv->promotion->libelle . ' · ' . $pv->periode">
+    <x-page-header :title="$pv->reference" :subtitle="$pv->promotion->libelle">
         <x-slot:actions>
             <x-badge-statut :statut="$pv->statut" class="mr-1" />
             @if ($peutEditer)
                 <x-btn variant="secondary" :href="route('pvs.edit', $pv)">Modifier</x-btn>
-                <x-btn variant="secondary" :href="route('pvs.import', ['promotion_id' => $pv->promotion_id, 'semestre' => $pv->semestre, 'session' => $pv->session])"><x-icon name="upload" class="h-4 w-4" /> Importer</x-btn>
+                <x-btn variant="secondary" :href="route('pvs.import', ['promotion_id' => $pv->promotion_id])"><x-icon name="upload" class="h-4 w-4" /> Importer</x-btn>
             @endif
             @if ($peutValider && $pv->statut === 'brouillon')
                 <form method="POST" action="{{ route('pvs.valider', $pv) }}" onsubmit="return confirm('Valider ce PV ? Il ne sera plus modifiable.')">

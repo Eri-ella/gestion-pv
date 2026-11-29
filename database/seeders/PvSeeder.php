@@ -18,13 +18,13 @@ class PvSeeder extends Seeder
         $promotions = Promotion::where('annee_universitaire_id', $annee->id)
             ->orderBy('id')
             ->take(4)
-            ->with(['filiere', 'niveau'])
+            ->with(['annee', 'filiere', 'niveau'])
             ->get();
         $statuts = ['brouillon', 'brouillon', 'valide', 'archive'];
 
         foreach ($promotions as $index => $promotion) {
             $statut = $statuts[$index];
-            $reference = sprintf('PV-%s-%s-%s', $annee->libelle, $promotion->filiere->code, $promotion->niveau->ordre);
+            $reference = $promotion->referencePv();
 
             Pv::updateOrCreate(
                 ['promotion_id' => $promotion->id],

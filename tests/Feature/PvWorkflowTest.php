@@ -29,6 +29,7 @@ function createPvContext(string $suffix, string $statut = 'brouillon'): array
         'annee_universitaire_id' => $annee->id,
         'filiere_id' => $filiere->id,
         'niveau_id' => $niveau->id,
+        'classe' => 'A',
     ]);
     $admin = User::factory()->create([
         'role_id' => $roles['administrateur']->id,
@@ -52,7 +53,7 @@ function createPvContext(string $suffix, string $statut = 'brouillon'): array
     ]);
     $pv = Pv::create([
         'promotion_id' => $promotion->id,
-        'reference' => 'PV-'.$suffix,
+        'reference' => $promotion->referencePv(),
         'statut' => $statut,
         'cree_par' => $agent->id,
         'valide_par' => $statut === 'brouillon' ? null : $admin->id,
@@ -87,7 +88,7 @@ function createPvContext(string $suffix, string $statut = 'brouillon'): array
     );
 }
 
-function apercuImport($test, array $context, string $csv, string $semestre = 'S1', string $session = 'normale'): string
+function apercuImport($test, array $context, string $csv, string $classe = 'A'): string
 {
     Storage::fake('local');
 
@@ -97,8 +98,7 @@ function apercuImport($test, array $context, string $csv, string $semestre = 'S1
             'annee_id' => $context['annee']->id,
             'filiere_id' => $context['filiere']->id,
             'niveau_id' => $context['niveau']->id,
-            'semestre' => $semestre,
-            'session' => $session,
+            'classe' => $classe,
         ]],
     ]);
     $response->assertOk();
@@ -166,11 +166,8 @@ function updatePvPayload(array $context): array
 {
     return [
         'promotion_id' => $context['promotion']->id,
-        'reference' => $context['pv']->reference,
         'date_deliberation' => '2026-06-15',
         'president_jury' => 'Président',
-        'semestre' => 'S1',
-        'session' => 'normale',
     ];
 }
 
@@ -241,7 +238,6 @@ it('locks validated PV writes except for logged administrator overrides', functi
     $this->post(route('pvs.resultats.store', $context['pv']), $resultats)
         ->assertUnprocessable();
 
-
     $this->actingAs($context['admin'])
         ->put(route('pvs.update', $context['pv']), updatePvPayload($context))
         ->assertRedirect(route('pvs.show', $context['pv']));
@@ -256,7 +252,7 @@ it('locks validated PV writes except for logged administrator overrides', functi
         'action' => 'pv.locked_resultats_override',
         'cible' => $context['pv']->reference,
     ]);
-    
+
 });
 
 it('limits PV, student, and detail access to visible departments', function () {
@@ -297,4 +293,17 @@ it('serves private PV files only to users who can see that PV and logs access', 
     $other = createPvContext('private-hidden');
     $this->get(route('pvs.fichier', $other['pv']))->assertNotFound();
     Storage::disk('local')->delete('pvs/private.pdf');
+});
+it('creates the promotion and the PV of a new class on import', function () {
+    $c = createPvContext('imp-classe');
+    $this->actingAs($c['agent']);
+    $token = apercuImport($this, $c, CSV_ENTETE."M-c1,Nom,Prenom,14,60,admis\n", 'B');
+
+    $this->post(route('pvs.import.confirm'), ['token' => $token])
+        ->assertRedirect(route('pvs.import'));
+
+    $promotionB = Promotion::where(['filiere_id' => $c['filiere']->id, 'classe' => 'B'])->firstOrFail();
+    expect($promotionB->pv->reference)->toBe('F-imp-classe1-B-Année imp-classe')
+        ->and($promotionB->pv->resultats()->count())->toBe(1)
+        ->and($promotionB->id)->not->toBe($c['promotion']->id);
 });

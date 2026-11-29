@@ -15,7 +15,7 @@
                         <li>
                             <a href="{{ route('pvs.show', $pv) }}" class="block px-6 py-3 hover:bg-slate-50">
                                 <p class="text-sm font-medium text-slate-900">{{ $pv->reference }}</p>
-                                <p class="text-xs text-slate-500">{{ $pv->promotion->libelle }} · {{ $pv->periode }}</p>
+                                <p class="text-xs text-slate-500">{{ $pv->promotion->libelle }}</p>
                             </a>
                         </li>
                     @empty

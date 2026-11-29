@@ -33,7 +33,8 @@ class ReferentielSeeder extends Seeder
 
         foreach ([
             ['libelle' => '2024-2025', 'courante' => false],
-            ['libelle' => '2025-2026', 'courante' => true],
+            ['libelle' => '2025-2026', 'courante' => false],
+            ['libelle' => '2026-2027', 'courante' => true],
         ] as $annee) {
             AnneeUniversitaire::firstOrCreate(['libelle' => $annee['libelle']], $annee);
         }

@@ -97,16 +97,8 @@
                             </x-select>
                         </div>
                         <div>
-                            <x-input-label for="d_semestre" value="Semestre" />
-                            <x-select id="d_semestre" x-model="defaut.semestre" class="mt-1 w-full">
-                                @foreach ($semestres as $s)<option value="{{ $s }}">{{ $s === 'annuel' ? 'Annuel' : $s }}</option>@endforeach
-                            </x-select>
-                        </div>
-                        <div>
-                            <x-input-label for="d_session" value="Session" />
-                            <x-select id="d_session" x-model="defaut.session" class="mt-1 w-full">
-                                @foreach ($sessions as $s)<option value="{{ $s }}">{{ ucfirst($s) }}</option>@endforeach
-                            </x-select>
+                            <x-input-label for="d_classe" value="Classe" />
+                            <x-text-input id="d_classe" x-model="defaut.classe" maxlength="10" placeholder="A" class="mt-1 w-full uppercase" />
                         </div>
                     </div>
                     <p class="mt-2 text-xs text-slate-500">Si la promotion n’existe pas encore pour cette année, cette filière et ce niveau, elle est créée automatiquement, ainsi que le PV.</p>
@@ -138,7 +130,7 @@
                                         </button>
                                     </div>
                                 </div>
-                                <div class="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                                <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                                     <select :name="`lignes[${i}][annee_id]`" x-model="x.annee_id" required title="Année" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20">
                                         <option value="">Année…</option>
                                         @foreach ($annees as $a)<option value="{{ $a->id }}">{{ $a->libelle }}</option>@endforeach
@@ -151,12 +143,7 @@
                                         <option value="">Niveau…</option>
                                         @foreach ($niveaux as $n)<option value="{{ $n->id }}">{{ $n->libelle }}</option>@endforeach
                                     </select>
-                                    <select :name="`lignes[${i}][semestre]`" x-model="x.semestre" title="Semestre" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20">
-                                        @foreach ($semestres as $s)<option value="{{ $s }}">{{ $s === 'annuel' ? 'Annuel' : $s }}</option>@endforeach
-                                    </select>
-                                    <select :name="`lignes[${i}][session]`" x-model="x.session" title="Session" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20">
-                                        @foreach ($sessions as $s)<option value="{{ $s }}">{{ ucfirst($s) }}</option>@endforeach
-                                    </select>
+                                    <input type="text" :name="`lignes[${i}][classe]`" x-model="x.classe" required maxlength="10" placeholder="Classe" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase">
                                 </div>
                             </div>
                         </template>

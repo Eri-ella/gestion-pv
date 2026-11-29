@@ -16,8 +16,9 @@ return new class extends Migration
             $table->foreignId('annee_universitaire_id')->constrained()->restrictOnDelete();
             $table->foreignId('filiere_id')->constrained()->restrictOnDelete();
             $table->foreignId('niveau_id')->constrained()->restrictOnDelete();
+            $table->string('classe', 10)->default('A');
             $table->timestamps();
-            $table->unique(['annee_universitaire_id', 'filiere_id', 'niveau_id'], 'promotions_unique');
+            $table->unique(['annee_universitaire_id', 'filiere_id', 'niveau_id', 'classe'], 'promotions_unique');
         });
     }
 

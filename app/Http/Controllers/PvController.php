@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class PvController extends Controller
 {
@@ -32,9 +33,12 @@ class PvController extends Controller
     public function index(Request $request)
     {
         $user = $this->authenticatedUser($request);
+        $anneeId = $request->has('annee_id')
+            ? $request->input('annee_id')
+            : AnneeUniversitaire::where('courante', true)->value('id');
         $pvs = Pv::visiblePar($user)
             ->with(self::PV_RELATIONS)
-            ->when($request->input('annee_id'), fn (Builder $query, $id) => $query->whereHas(
+            ->when($anneeId, fn (Builder $query, $id) => $query->whereHas(
                 'promotion',
                 fn (Builder $promotions) => $promotions->where('annee_universitaire_id', $id),
             ))
@@ -46,9 +50,11 @@ class PvController extends Controller
                 'promotion',
                 fn (Builder $promotions) => $promotions->where('niveau_id', $id),
             ))
+            ->when($request->input('classe'), fn (Builder $query, $value) => $query->whereHas(
+                'promotion',
+                fn (Builder $promotions) => $promotions->where('classe', $value),
+            ))
             ->when($request->input('statut'), fn (Builder $query, $value) => $query->where('statut', $value))
-            ->when($request->input('semestre'), fn (Builder $query, $value) => $query->where('semestre', $value))
-            ->when($request->input('session'), fn (Builder $query, $value) => $query->where('session', $value))
             ->when($request->input('decision'), fn (Builder $query, $value) => $query->whereHas(
                 'resultats',
                 fn (Builder $resultats) => $resultats->where('decision', $value),
@@ -62,12 +68,25 @@ class PvController extends Controller
                         ->orWhere('nom', 'like', "%{$value}%")
                         ->orWhere('prenoms', 'like', "%{$value}%")),
             ))
-            ->latest()
+            ->select('pvs.*')
+            ->join('promotions', 'promotions.id', '=', 'pvs.promotion_id')
+            ->join('annee_universitaires', 'annee_universitaires.id', '=', 'promotions.annee_universitaire_id')
+            ->join('niveaux', 'niveaux.id', '=', 'promotions.niveau_id')
+            ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
+            ->orderByDesc('annee_universitaires.libelle')
+            ->orderBy('niveaux.ordre')
+            ->orderBy('filieres.code')
+            ->orderBy('promotions.classe')
             ->paginate(15)
             ->withQueryString();
 
         return view('pvs.index', [
             'pvs' => $pvs,
+            'anneeId' => $anneeId,
+            'classes' => Promotion::whereHas('pvs', fn (Builder $query) => $query->visiblePar($user))
+                ->distinct()
+                ->orderBy('classe')
+                ->pluck('classe'),
             'annees' => AnneeUniversitaire::whereHas(
                 'promotions.pvs',
                 fn (Builder $query) => $query->visiblePar($user),
@@ -101,9 +120,6 @@ class PvController extends Controller
         $this->nettoyerMembres($request);
         $data = $request->validate([
             'promotion_id' => $this->reglePromotion($request),
-            'semestre' => ['required', Rule::in(Pv::SEMESTRES)],
-            'session' => ['required', Rule::in(Pv::SESSIONS)],
-            'reference' => ['required', 'string', 'max:255', 'unique:pvs,reference'],
             'date_deliberation' => ['nullable', 'date'],
             'president_jury' => ['nullable', 'string', 'max:255'],
             'fichier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
@@ -111,6 +127,7 @@ class PvController extends Controller
         ], $this->messagesPv());
 
         $membres = $data['membres'] ?? [];
+        $data['reference'] = Promotion::findOrFail($data['promotion_id'])->referencePv();
         $data['president_jury'] = $this->presidentDe($membres) ?? ($data['president_jury'] ?? null);
         $data['fichier_path'] = $this->storePrivateFile($request);
         unset($data['fichier'], $data['membres']);
@@ -159,9 +176,6 @@ class PvController extends Controller
         $this->nettoyerMembres($request);
         $data = $request->validate([
             'promotion_id' => $this->reglePromotion($request, $pv->id),
-            'semestre' => ['required', Rule::in(Pv::SEMESTRES)],
-            'session' => ['required', Rule::in(Pv::SESSIONS)],
-            'reference' => ['required', 'string', 'max:255', Rule::unique('pvs', 'reference')->ignore($pv->id)],
             'date_deliberation' => ['nullable', 'date'],
             'president_jury' => ['nullable', 'string', 'max:255'],
             'fichier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
@@ -181,6 +195,7 @@ class PvController extends Controller
         }
 
         $membres = $data['membres'] ?? [];
+        $data['reference'] = Promotion::findOrFail($data['promotion_id'])->referencePv();
         $data['president_jury'] = $this->presidentDe($membres) ?? ($data['president_jury'] ?? null);
         unset($data['fichier'], $data['membres']);
         DB::transaction(function () use ($pv, $data, $membres): void {
@@ -241,11 +256,11 @@ class PvController extends Controller
 
         Journal::enregistrer('pv.scan_consulte', $pv->reference, 'Fichier du PV consulté.');
 
-        return Storage::disk('local')->response(
-            $pv->fichier_path,
-            basename($pv->fichier_path),
-            [],
-            'inline',
+        $filename = basename($pv->fichier_path);
+
+        return response()->file(
+            Storage::disk('local')->path($pv->fichier_path),
+            ['Content-Disposition' => HeaderUtils::makeDisposition('inline', $filename)],
         );
     }
 
@@ -343,7 +358,7 @@ class PvController extends Controller
         return back()->with('success', 'Résultats enregistrés.');
     }
 
-    /** Toutes les promotions visibles : une promotion peut avoir un PV par semestre et par session. */
+    /** Toutes les promotions visibles : chacune peut avoir un PV annuel. */
     private function promotionsDisponibles(User $user, ?int $inclure = null)
     {
         return Promotion::visiblePar($user)
@@ -353,24 +368,20 @@ class PvController extends Controller
             ->values();
     }
 
-    /** Une promotion ne peut avoir qu'un PV par (semestre, session). */
+    /** Une promotion ne peut avoir qu'un PV annuel. */
     private function reglePromotion(Request $request, ?int $ignorer = null): array
     {
         return [
             'required',
             'exists:promotions,id',
-            Rule::unique('pvs', 'promotion_id')
-                ->where(fn ($q) => $q
-                    ->where('semestre', $request->input('semestre'))
-                    ->where('session', $request->input('session')))
-                ->ignore($ignorer),
+            Rule::unique('pvs', 'promotion_id')->ignore($ignorer),
         ];
     }
 
     private function messagesPv(): array
     {
         return [
-            'promotion_id.unique' => 'Un PV existe déjà pour cette promotion, ce semestre et cette session.',
+            'promotion_id.unique' => 'Un PV existe déjà pour cette classe et cette année.',
         ];
     }
 
