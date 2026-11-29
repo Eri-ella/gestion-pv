@@ -2,13 +2,14 @@
     $u = auth()->user();
     $logo = file_exists(public_path('images/logo-eneam.png'));
     $initiales = mb_strtoupper(collect(preg_split('/\s+/', trim($u->name)))->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->implode(''));
-    $brouillons = \App\Models\Pv::visiblePar($u)->where('statut', 'brouillon')->count();
+    $notifs = \App\Support\Notifications::pour($u);
+    $nonLues = \App\Support\Notifications::nonLues($u, $notifs);
 
     $principal = [
-        ['Dashboard', 'dashboard', 'dashboard', 'home', ['administrateur', 'agent_scolarite', 'chef_departement']],
-        ['Procès-verbaux', 'pvs.index', 'pvs.index|pvs.show|pvs.create|pvs.edit', 'file', ['administrateur', 'agent_scolarite', 'chef_departement']],
-        ['Importer des résultats', 'pvs.import', 'pvs.import', 'upload', ['administrateur', 'agent_scolarite']],
-        ['Étudiants', 'etudiants.index', 'etudiants.*', 'users', ['administrateur', 'agent_scolarite', 'chef_departement']],
+        ['Dashboard', 'dashboard', 'dashboard', 'home', ['administrateur', 'agent_scolarite', 'chef_departement', 'enseignant']],
+        ['Procès-verbaux', 'pvs.index', 'pvs.index|pvs.show|pvs.create|pvs.edit', 'file', ['administrateur', 'agent_scolarite', 'chef_departement', 'enseignant']],
+        ['Importer des résultats', 'pvs.import', 'pvs.import|pvs.import.*', 'upload', ['administrateur', 'agent_scolarite']],
+        ['Étudiants', 'etudiants.index', 'etudiants.*', 'users', ['administrateur', 'agent_scolarite', 'chef_departement', 'enseignant']],
     ];
     $admin = [
         ['Référentiels', 'referentiels.index', 'referentiels.*', 'book', ['administrateur']],
@@ -88,23 +89,53 @@
                 <x-icon name="menu" class="h-6 w-6" />
             </button>
 
-            <form method="GET" action="{{ route('pvs.index') }}" class="relative w-full max-w-md">
+            <form method="GET" action="{{ route('recherche') }}" class="relative w-full max-w-md">
                 <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input id="global-search" type="search" name="q" value="{{ request()->routeIs('pvs.index') ? request('q') : '' }}"
+                <input id="global-search" type="search" name="q" value="{{ request()->routeIs('recherche') ? request('q') : '' }}"
                     placeholder="Rechercher un PV, un étudiant, un matricule…"
                     class="w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-16 text-sm placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20">
                 <kbd class="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 sm:block">ctrl K</kbd>
             </form>
 
             <div class="ml-auto flex items-center gap-3">
-                <a href="{{ route('pvs.index', ['statut' => 'brouillon']) }}"
-                    class="relative rounded-lg border border-line bg-white p-2 text-slate-600 hover:bg-slate-50"
-                    title="PV en attente de validation">
-                    <x-icon name="bell" />
-                    @if ($brouillons > 0)
-                        <span class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-slate-900">{{ $brouillons }}</span>
-                    @endif
-                </a>
+                <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                    <button type="button" @click="open = !open"
+                        class="relative rounded-lg border border-line bg-white p-2 text-slate-600 hover:bg-slate-50" aria-label="Notifications">
+                        <x-icon name="bell" />
+                        @if ($nonLues > 0)
+                            <span class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-slate-900">{{ $nonLues }}</span>
+                        @endif
+                    </button>
+                    <div x-show="open" x-cloak x-transition
+                        class="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white shadow-lg">
+                        <div class="flex items-center justify-between border-b border-line px-4 py-3">
+                            <p class="text-sm font-semibold text-slate-900">Notifications</p>
+                            @if ($nonLues > 0)
+                                <form method="POST" action="{{ route('notifications.lues') }}">
+                                    @csrf
+                                    <button class="text-xs font-medium text-brand-600 hover:underline">Marquer comme lu</button>
+                                </form>
+                            @endif
+                        </div>
+                        <ul class="max-h-80 divide-y divide-line overflow-y-auto">
+                            @forelse ($notifs as $n)
+                                @php $nouvelle = ! $u->notifications_lues_at || $n['date'] > $u->notifications_lues_at; @endphp
+                                <li>
+                                    <a href="{{ $n['url'] }}" class="block px-4 py-3 hover:bg-slate-50">
+                                        <p class="flex items-center gap-2 text-sm font-medium text-slate-900">
+                                            @if ($nouvelle)<span class="h-2 w-2 shrink-0 rounded-full bg-brand-600"></span>@endif
+                                            {{ $n['titre'] }}
+                                        </p>
+                                        <p class="mt-0.5 truncate text-xs text-slate-500">{{ $n['detail'] }}</p>
+                                        <p class="mt-0.5 text-[11px] text-slate-400">{{ $n['date']->diffForHumans() }}</p>
+                                    </a>
+                                </li>
+                            @empty
+                                <li class="px-4 py-8 text-center text-sm text-slate-500">Aucune notification.</li>
+                            @endforelse
+                        </ul>
+                    </div>
+                </div>
 
                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                     <button type="button" @click="open = !open" class="flex items-center gap-3 rounded-lg p-1 hover:bg-slate-50">
@@ -117,6 +148,10 @@
                     </button>
                     <div x-show="open" x-cloak x-transition
                         class="absolute right-0 mt-2 w-48 rounded-lg border border-line bg-white p-1 shadow-lg">
+                        <a href="{{ route('profil.edit') }}"
+                            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                            <x-icon name="user" class="h-4 w-4" /> Mon profil
+                        </a>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit"

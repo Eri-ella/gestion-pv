@@ -21,7 +21,10 @@ class DashboardController extends Controller
 
         // PV attendus = une promotion = un PV
         $attendus = Promotion::visiblePar($user)->count();
-        $numerises = $pvs()->whereNotNull('fichier_path')->count();
+        // Une promotion est « numérisée » dès qu'au moins un de ses PV a un scan
+        $numerises = Promotion::visiblePar($user)
+            ->whereHas('pvs', fn (Builder $p) => $p->whereNotNull('fichier_path'))
+            ->count();
         $valides = $pvs()->whereIn('statut', ['valide', 'archive'])->count();
         $brouillons = $pvs()->where('statut', 'brouillon')->count();
 
@@ -66,8 +69,7 @@ class DashboardController extends Controller
         // Promotions sans PV, ou dont le PV n'a pas encore de scan
         $aNumeriser = Promotion::visiblePar($user)
             ->with(['annee', 'filiere', 'niveau', 'pv'])
-            ->where(fn (Builder $q) => $q->doesntHave('pv')
-                ->orWhereHas('pv', fn (Builder $p) => $p->whereNull('fichier_path')))
+            ->whereDoesntHave('pvs', fn (Builder $p) => $p->whereNotNull('fichier_path'))
             ->limit(6)
             ->get();
 

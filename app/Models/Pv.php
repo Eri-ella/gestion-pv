@@ -7,8 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 
 class Pv extends Model
 {
+    public const SEMESTRES = ['S1', 'S2', 'annuel'];
+
+    public const SESSIONS = ['normale', 'rattrapage'];
+
     protected $fillable = [
-        'promotion_id', 'reference', 'statut', 'date_deliberation',
+        'promotion_id', 'semestre', 'session', 'reference', 'statut', 'date_deliberation',
         'president_jury', 'fichier_path', 'cree_par', 'valide_par', 'date_validation',
     ];
 
@@ -26,6 +30,11 @@ class Pv extends Model
             return $query;
         }
 
+        // Enseignant : consultation seule, uniquement des PV validés ou archivés.
+        if ($user->isRole('enseignant')) {
+            return $query->whereIn('statut', ['valide', 'archive']);
+        }
+
         if (! $user->isRole('chef_departement') || ! $user->departement_id) {
             return $query->whereRaw('1 = 0');
         }
@@ -34,6 +43,12 @@ class Pv extends Model
             'promotion.filiere',
             fn (Builder $filieres) => $filieres->where('departement_id', $user->departement_id),
         );
+    }
+
+    /** Ex. « S1 · Normale ». */
+    public function getPeriodeAttribute(): string
+    {
+        return ($this->semestre === 'annuel' ? 'Annuel' : $this->semestre).' · '.ucfirst((string) $this->session);
     }
 
     public function promotion()

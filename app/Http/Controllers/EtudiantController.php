@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Etudiant;
 use App\Models\User;
+use App\Support\Journal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -45,6 +46,8 @@ class EtudiantController extends Controller
                     ->with(['pv.promotion.annee', 'pv.promotion.filiere', 'pv.promotion.niveau']),
             ])
             ->findOrFail($etudiant->getKey());
+
+        Journal::enregistrer('etudiant.consulte', $etudiant->matricule, 'Consultation de la fiche étudiant.');
 
         return view('etudiants.show', compact('etudiant'));
     }

@@ -33,6 +33,12 @@ class UserSeeder extends Seeder
                 'role_id' => $roles['agent_scolarite'],
                 'departement_id' => null,
             ],
+            [
+                'name' => 'Enseignant (consultation)',
+                'email' => 'enseignant@eneam.local',
+                'role_id' => $roles['enseignant'],
+                'departement_id' => null,
+            ],
         ] as $user) {
             User::updateOrCreate(
                 ['email' => $user['email']],

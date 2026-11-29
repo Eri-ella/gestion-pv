@@ -12,7 +12,7 @@ class Promotion extends Model
     /** Promotions que l'utilisateur a le droit de voir (même règle que pour les PV). */
     public function scopeVisiblePar(Builder $query, User $user): Builder
     {
-        if ($user->isRole('administrateur', 'agent_scolarite')) {
+        if ($user->isRole('administrateur', 'agent_scolarite', 'enseignant')) {
             return $query;
         }
 
@@ -56,8 +56,14 @@ class Promotion extends Model
         return $this->hasMany(Etudiant::class);
     }
 
+    /** Dernier PV de la promotion (une promotion peut en avoir plusieurs : semestres, sessions). */
     public function pv()
     {
-        return $this->hasOne(Pv::class);
+        return $this->hasOne(Pv::class)->latestOfMany();
+    }
+
+    public function pvs()
+    {
+        return $this->hasMany(Pv::class);
     }
 }

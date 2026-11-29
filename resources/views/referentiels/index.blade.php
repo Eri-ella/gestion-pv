@@ -60,13 +60,20 @@
                                                 @endif
                                             </td>
                                         @endforeach
-                                        <td class="px-5 py-2.5 text-right">
+                                        <td class="px-5 py-2.5 text-right"><div class="flex items-center justify-end gap-4">
+                                            @if ($key === 'annees' && ! $item->courante)
+                                                <form method="POST" action="{{ route('referentiels.courante', $item->id) }}"
+                                                    onsubmit="return confirm('Définir {{ $item->libelle }} comme année courante ?')">
+                                                    @csrf
+                                                    <button class="text-sm font-medium text-brand-600 hover:underline">Définir courante</button>
+                                                </form>
+                                            @endif
                                             <form method="POST" action="{{ route('referentiels.destroy', [$key, $item->id]) }}"
-                                                onsubmit="return confirm('Supprimer cet élément ?')">
+                                                onsubmit="return confirm('Supprimer cet élément ? Impossible s’il est déjà utilisé par un PV.')">
                                                 @csrf @method('DELETE')
                                                 <button class="text-sm text-danger hover:underline">Supprimer</button>
                                             </form>
-                                        </td>
+                                        </div></td>
                                     </tr>
                                 @empty
                                     <tr><td colspan="{{ count($t['cols']) + 1 }}" class="px-5 py-10 text-center text-slate-500">Aucun élément.</td></tr>
@@ -97,6 +104,9 @@
                                 @else
                                     <x-input-label :for="$key . '_' . $name" :value="$label" />
                                     <x-text-input :id="$key . '_' . $name" :type="$type" :name="$name" class="mt-1 w-full" required />
+                                    @if ($key === 'annees' && $name === 'libelle')
+                                        <p class="mt-1 text-xs text-slate-500">Format AAAA-AAAA, et l’année qui suit la dernière existante (ex. 2026-2027).</p>
+                                    @endif
                                 @endif
                             </div>
                         @endforeach

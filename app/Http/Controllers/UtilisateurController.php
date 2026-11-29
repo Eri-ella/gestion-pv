@@ -45,22 +45,39 @@ class UtilisateurController extends Controller
         $data['actif'] = true;
         $user = User::create($data);
 
-        Journal::enregistrer('user.created', $user->email, 'Compte utilisateur créé.');
+        Journal::enregistrer('user.created', $user->email, 'Compte utilisateur créé (rôle : '.$role->libelle.').');
 
         return back()->with('success', 'Utilisateur créé.');
     }
 
     public function toggle(Request $request, User $user)
     {
-        abort_if($request->user()->is($user), 422, 'Vous ne pouvez pas désactiver votre propre compte.');
+        if ($request->user()->is($user)) {
+            return back()->with('error', 'Vous ne pouvez pas désactiver votre propre compte.');
+        }
+
         $user->update(['actif' => ! $user->actif]);
 
         Journal::enregistrer(
             $user->actif ? 'user.enabled' : 'user.disabled',
             $user->email,
-            'Statut du compte modifié.',
+            $user->actif ? 'Compte réactivé.' : 'Compte suspendu.',
         );
 
-        return back()->with('success', 'Statut utilisateur modifié.');
+        return back()->with('success', $user->actif ? 'Compte réactivé.' : 'Compte suspendu.');
+    }
+
+    public function destroy(Request $request, User $user)
+    {
+        if ($request->user()->is($user)) {
+            return back()->with('error', 'Vous ne pouvez pas supprimer votre propre compte.');
+        }
+
+        $email = $user->email;
+        $user->delete();
+
+        Journal::enregistrer('user.deleted', $email, 'Compte supprimé.');
+
+        return back()->with('success', 'Compte supprimé.');
     }
 }

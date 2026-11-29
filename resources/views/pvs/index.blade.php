@@ -1,5 +1,5 @@
 <x-app-layout title="Procès-verbaux">
-    <x-page-header title="Procès-verbaux" subtitle="Recherche multicritère : référence, étudiant, matricule, filière, année, niveau, décision.">
+    <x-page-header title="Procès-verbaux" subtitle="Recherche multicritère : référence, étudiant, matricule, filière, année, niveau, semestre, session, décision.">
         <x-slot:actions>
             @if (auth()->user()->isRole('administrateur', 'agent_scolarite'))
                 <x-btn variant="secondary" :href="route('pvs.import')"><x-icon name="upload" class="h-4 w-4" /> Importer</x-btn>
@@ -41,6 +41,18 @@
                     <option value="{{ $k }}" @selected(request('statut') === $k)>{{ $l }}</option>
                 @endforeach
             </x-select>
+            <x-select name="semestre" class="w-full">
+                <option value="">Tous les semestres</option>
+                @foreach (\App\Models\Pv::SEMESTRES as $sem)
+                    <option value="{{ $sem }}" @selected(request('semestre') === $sem)>{{ $sem === 'annuel' ? 'Annuel' : $sem }}</option>
+                @endforeach
+            </x-select>
+            <x-select name="session" class="w-full">
+                <option value="">Toutes les sessions</option>
+                @foreach (\App\Models\Pv::SESSIONS as $ses)
+                    <option value="{{ $ses }}" @selected(request('session') === $ses)>{{ ucfirst($ses) }}</option>
+                @endforeach
+            </x-select>
             <div class="flex gap-2 sm:col-span-2 lg:col-span-3 lg:justify-end">
                 <x-btn>Filtrer</x-btn>
                 <x-btn variant="secondary" :href="route('pvs.index')">Réinitialiser</x-btn>
@@ -66,7 +78,7 @@
                     @forelse ($pvs as $pv)
                         <tr class="hover:bg-surface/60">
                             <td class="px-5 py-3 font-medium text-slate-900">{{ $pv->reference }}</td>
-                            <td class="px-5 py-3 text-slate-600">{{ $pv->promotion->libelle }}</td>
+                            <td class="px-5 py-3 text-slate-600">{{ $pv->promotion->libelle }} <span class="text-xs text-slate-400">· {{ $pv->periode }}</span></td>
                             <td class="px-5 py-3 text-slate-600">{{ $pv->date_deliberation?->format('d/m/Y') ?? '—' }}</td>
                             <td class="px-5 py-3 text-right">{{ $pv->resultats->count() }}</td>
                             <td class="px-5 py-3">

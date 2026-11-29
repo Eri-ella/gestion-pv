@@ -31,7 +31,10 @@
                         @endforeach
                     </x-select>
                 </div>
-                <div class="sm:col-span-2 lg:col-span-4"><x-btn>Créer le compte</x-btn></div>
+                <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
+                    <x-btn>Créer le compte</x-btn>
+                    <x-btn type="button" variant="secondary" @click="form = false">Annuler</x-btn>
+                </div>
             </form>
         </x-card>
     </div>
@@ -62,10 +65,20 @@
                             </td>
                             <td class="px-5 py-3 text-right">
                                 @if ($u->id !== auth()->id())
-                                    <form method="POST" action="{{ route('utilisateurs.toggle', $u) }}">
-                                        @csrf
-                                        <button class="text-sm font-medium text-brand-600 hover:underline">{{ $u->actif ? 'Désactiver' : 'Activer' }}</button>
-                                    </form>
+                                    <div class="flex items-center justify-end gap-4">
+                                        <form method="POST" action="{{ route('utilisateurs.toggle', $u) }}"
+                                            onsubmit="return confirm('{{ $u->actif ? 'Suspendre' : 'Réactiver' }} le compte de {{ addslashes($u->name) }} ?')">
+                                            @csrf
+                                            <button class="text-sm font-medium text-brand-600 hover:underline">{{ $u->actif ? 'Désactiver' : 'Activer' }}</button>
+                                        </form>
+                                        <form method="POST" action="{{ route('utilisateurs.destroy', $u) }}"
+                                            onsubmit="return confirm('Supprimer définitivement le compte de {{ addslashes($u->name) }} ? Cette action est irréversible.')">
+                                            @csrf @method('DELETE')
+                                            <button class="text-sm font-medium text-danger hover:underline">Supprimer</button>
+                                        </form>
+                                    </div>
+                                @else
+                                    <span class="text-xs text-slate-400">Vous</span>
                                 @endif
                             </td>
                         </tr>

@@ -42,8 +42,29 @@
                 </x-select>
                 <x-input-error :messages="$errors->get('promotion_id')" class="mt-1" />
                 @if ($promotions->isEmpty())
-                    <p class="mt-1 text-xs text-slate-500">Toutes les promotions ont déjà un PV.</p>
+                    <p class="mt-1 text-xs text-slate-500">Aucune promotion disponible : elles sont créées automatiquement lors de l’import des résultats.</p>
                 @endif
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <x-input-label for="semestre" value="Semestre" />
+                    <x-select id="semestre" name="semestre" class="mt-1 w-full" required>
+                        @foreach (\App\Models\Pv::SEMESTRES as $s)
+                            <option value="{{ $s }}" @selected(old('semestre', $pv->semestre ?? 'S1') === $s)>{{ $s === 'annuel' ? 'Annuel' : $s }}</option>
+                        @endforeach
+                    </x-select>
+                    <x-input-error :messages="$errors->get('semestre')" class="mt-1" />
+                </div>
+                <div>
+                    <x-input-label for="session" value="Session" />
+                    <x-select id="session" name="session" class="mt-1 w-full" required>
+                        @foreach (\App\Models\Pv::SESSIONS as $s)
+                            <option value="{{ $s }}" @selected(old('session', $pv->session ?? 'normale') === $s)>{{ ucfirst($s) }}</option>
+                        @endforeach
+                    </x-select>
+                    <x-input-error :messages="$errors->get('session')" class="mt-1" />
+                </div>
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2">

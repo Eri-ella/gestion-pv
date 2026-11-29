@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 
 class PvController extends Controller
 {
@@ -48,6 +47,8 @@ class PvController extends Controller
                 fn (Builder $promotions) => $promotions->where('niveau_id', $id),
             ))
             ->when($request->input('statut'), fn (Builder $query, $value) => $query->where('statut', $value))
+            ->when($request->input('semestre'), fn (Builder $query, $value) => $query->where('semestre', $value))
+            ->when($request->input('session'), fn (Builder $query, $value) => $query->where('session', $value))
             ->when($request->input('decision'), fn (Builder $query, $value) => $query->whereHas(
                 'resultats',
                 fn (Builder $resultats) => $resultats->where('decision', $value),
@@ -68,15 +69,15 @@ class PvController extends Controller
         return view('pvs.index', [
             'pvs' => $pvs,
             'annees' => AnneeUniversitaire::whereHas(
-                'promotions.pv',
+                'promotions.pvs',
                 fn (Builder $query) => $query->visiblePar($user),
             )->orderBy('libelle')->get(),
             'filieres' => Filiere::whereHas(
-                'promotions.pv',
+                'promotions.pvs',
                 fn (Builder $query) => $query->visiblePar($user),
             )->orderBy('libelle')->get(),
             'niveaux' => Niveau::whereHas(
-                'promotions.pv',
+                'promotions.pvs',
                 fn (Builder $query) => $query->visiblePar($user),
             )->orderBy('ordre')->get(),
         ]);
@@ -99,13 +100,15 @@ class PvController extends Controller
 
         $this->nettoyerMembres($request);
         $data = $request->validate([
-            'promotion_id' => ['required', 'exists:promotions,id', 'unique:pvs,promotion_id'],
+            'promotion_id' => $this->reglePromotion($request),
+            'semestre' => ['required', Rule::in(Pv::SEMESTRES)],
+            'session' => ['required', Rule::in(Pv::SESSIONS)],
             'reference' => ['required', 'string', 'max:255', 'unique:pvs,reference'],
             'date_deliberation' => ['nullable', 'date'],
             'president_jury' => ['nullable', 'string', 'max:255'],
             'fichier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             ...$this->reglesMembres(),
-        ]);
+        ], $this->messagesPv());
 
         $membres = $data['membres'] ?? [];
         $data['president_jury'] = $this->presidentDe($membres) ?? ($data['president_jury'] ?? null);
@@ -128,6 +131,7 @@ class PvController extends Controller
     public function show(Request $request, string $id)
     {
         $pv = $this->visiblePv($this->authenticatedUser($request), $id);
+        Journal::enregistrer('pv.consulte', $pv->reference, 'Consultation de la fiche du PV.');
 
         return view('pvs.show', compact('pv'));
     }
@@ -154,17 +158,15 @@ class PvController extends Controller
 
         $this->nettoyerMembres($request);
         $data = $request->validate([
-            'promotion_id' => [
-                'required',
-                'exists:promotions,id',
-                Rule::unique('pvs', 'promotion_id')->ignore($pv->id),
-            ],
+            'promotion_id' => $this->reglePromotion($request, $pv->id),
+            'semestre' => ['required', Rule::in(Pv::SEMESTRES)],
+            'session' => ['required', Rule::in(Pv::SESSIONS)],
             'reference' => ['required', 'string', 'max:255', Rule::unique('pvs', 'reference')->ignore($pv->id)],
             'date_deliberation' => ['nullable', 'date'],
             'president_jury' => ['nullable', 'string', 'max:255'],
             'fichier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             ...$this->reglesMembres(),
-        ]);
+        ], $this->messagesPv());
 
         abort_if(
             (int) $data['promotion_id'] !== (int) $pv->promotion_id && $pv->resultats()->exists(),
@@ -245,167 +247,6 @@ class PvController extends Controller
             [],
             'inline',
         );
-    }
-
-    public function importForm(Request $request)
-    {
-        $user = $this->authenticatedUser($request);
-        $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
-
-        return view('pvs.import', [
-            'promotions' => Promotion::visiblePar($user)->with(['annee', 'filiere', 'niveau'])->get()
-                ->sortBy(fn (Promotion $p) => $p->libelle)->values(),
-            'promotionId' => $request->integer('promotion_id') ?: null,
-        ]);
-    }
-
-    public function import(Request $request)
-    {
-        $user = $this->authenticatedUser($request);
-        $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
-        $data = $request->validate([
-            'promotion_id' => ['required', 'exists:promotions,id'],
-            'fichier' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
-        ]);
-
-        $handle = fopen($request->file('fichier')->getRealPath(), 'rb');
-        if ($handle === false) {
-            throw new RuntimeException('Impossible de lire le fichier CSV importé.');
-        }
-
-        try {
-            $headers = fgetcsv($handle);
-            if ($headers === false) {
-                throw ValidationException::withMessages(['fichier' => 'Le fichier CSV est vide.']);
-            }
-
-            $headers = array_map(
-                fn ($header) => strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $header))),
-                $headers,
-            );
-            if (! in_array('matricule', $headers, true) || ! in_array('moyenne', $headers, true)) {
-                throw ValidationException::withMessages([
-                    'fichier' => 'Le CSV doit contenir les colonnes matricule et moyenne.',
-                ]);
-            }
-
-            $promotion = Promotion::with(['annee', 'filiere', 'niveau'])->findOrFail($data['promotion_id']);
-            [$pv, $imported, $errors] = DB::transaction(function () use ($headers, $handle, $promotion, $user) {
-                $pv = Pv::firstOrCreate(
-                    ['promotion_id' => $promotion->id],
-                    [
-                        'reference' => sprintf(
-                            'PV-%s-%s-%s',
-                            $promotion->annee->libelle,
-                            $promotion->filiere->code,
-                            $promotion->niveau->ordre,
-                        ),
-                        'cree_par' => $user->id,
-                        'statut' => 'brouillon',
-                    ],
-                );
-                $pv = $this->visiblePv($user, (string) $pv->getKey());
-                $lockedOverride = $this->ensureEditable($pv, $user);
-
-                $imported = 0;
-                $errors = [];
-                $lineNumber = 1;
-
-                while (($row = fgetcsv($handle)) !== false) {
-                    $lineNumber++;
-                    if ($row === [null] || trim(implode('', $row)) === '') {
-                        continue;
-                    }
-
-                    if (count($row) !== count($headers)) {
-                        $errors[] = ['ligne' => $lineNumber, 'message' => 'Nombre de colonnes invalide.'];
-
-                        continue;
-                    }
-
-                    $values = array_combine($headers, $row);
-                    $matricule = trim((string) ($values['matricule'] ?? ''));
-                    $moyenne = trim((string) ($values['moyenne'] ?? ''));
-                    $credits = trim((string) ($values['credits_valides'] ?? ''));
-                    $decision = trim((string) ($values['decision'] ?? ''));
-
-                    $rowErrors = [];
-                    if ($matricule === '') {
-                        $rowErrors[] = 'Matricule manquant.';
-                    }
-                    if ($moyenne !== '' && (! is_numeric($moyenne) || $moyenne < 0 || $moyenne > 20)) {
-                        $rowErrors[] = 'Moyenne invalide.';
-                    }
-                    if ($credits !== '' && (! is_numeric($credits) || $credits < 0)) {
-                        $rowErrors[] = 'Crédits validés invalides.';
-                    }
-                    if ($decision !== '' && ! in_array($decision, ['admis', 'ajourne', 'rattrapage'], true)) {
-                        $rowErrors[] = 'Décision invalide.';
-                    }
-
-                    $existingStudent = $matricule === ''
-                        ? null
-                        : Etudiant::where('matricule', $matricule)->first();
-                    if (
-                        $existingStudent === null
-                        && (trim((string) ($values['nom'] ?? '')) === '' || trim((string) ($values['prenoms'] ?? '')) === '')
-                    ) {
-                        $rowErrors[] = 'Nom et prénoms sont requis pour créer un étudiant.';
-                    }
-
-                    if ($rowErrors !== []) {
-                        $errors[] = ['ligne' => $lineNumber, 'message' => implode(' ', $rowErrors)];
-
-                        continue;
-                    }
-
-                    $etudiant = Etudiant::firstOrCreate(
-                        ['matricule' => $matricule],
-                        [
-                            'promotion_id' => $promotion->id,
-                            'nom' => trim((string) ($values['nom'] ?? '')),
-                            'prenoms' => trim((string) ($values['prenoms'] ?? '')),
-                        ],
-                    );
-
-                    if ((int) $etudiant->promotion_id !== (int) $promotion->id) {
-                        $errors[] = [
-                            'ligne' => $lineNumber,
-                            'message' => 'Cet étudiant est déjà rattaché à une autre promotion.',
-                        ];
-
-                        continue;
-                    }
-
-                    Resultat::updateOrCreate(
-                        ['pv_id' => $pv->id, 'etudiant_id' => $etudiant->id],
-                        [
-                            'moyenne' => $moyenne === '' ? null : $moyenne,
-                            'credits_valides' => $credits === '' ? 0 : $credits,
-                            'decision' => $decision === '' ? null : $decision,
-                        ],
-                    );
-                    $imported++;
-                }
-
-                Journal::enregistrer(
-                    'pv.results.imported',
-                    $pv->reference,
-                    sprintf('%d ligne(s) importée(s), %d erreur(s).', $imported, count($errors)),
-                );
-                if ($lockedOverride) {
-                    $this->logLockedOverride($pv, 'import');
-                }
-
-                return [$pv, $imported, $errors];
-            });
-        } finally {
-            fclose($handle);
-        }
-
-        return redirect()->route('pvs.show', $pv)
-            ->with('success', $imported.' résultat(s) importé(s).')
-            ->with('import_errors', $errors);
     }
 
     /** Saisie manuelle d'un résultat (création de l'étudiant au besoin). */
@@ -502,15 +343,35 @@ class PvController extends Controller
         return back()->with('success', 'Résultats enregistrés.');
     }
 
-    /** Promotions qui n'ont pas encore de PV (+ celle du PV en cours d'édition). */
+    /** Toutes les promotions visibles : une promotion peut avoir un PV par semestre et par session. */
     private function promotionsDisponibles(User $user, ?int $inclure = null)
     {
         return Promotion::visiblePar($user)
             ->with(['annee', 'filiere', 'niveau'])
-            ->where(fn (Builder $q) => $q->doesntHave('pv')->when($inclure, fn ($q) => $q->orWhere('id', $inclure)))
             ->get()
             ->sortBy(fn (Promotion $p) => $p->libelle)
             ->values();
+    }
+
+    /** Une promotion ne peut avoir qu'un PV par (semestre, session). */
+    private function reglePromotion(Request $request, ?int $ignorer = null): array
+    {
+        return [
+            'required',
+            'exists:promotions,id',
+            Rule::unique('pvs', 'promotion_id')
+                ->where(fn ($q) => $q
+                    ->where('semestre', $request->input('semestre'))
+                    ->where('session', $request->input('session')))
+                ->ignore($ignorer),
+        ];
+    }
+
+    private function messagesPv(): array
+    {
+        return [
+            'promotion_id.unique' => 'Un PV existe déjà pour cette promotion, ce semestre et cette session.',
+        ];
     }
 
     /** Retire les lignes de jury vides avant validation (le formulaire en envoie toujours une). */

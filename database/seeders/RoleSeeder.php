@@ -9,7 +9,7 @@ class RoleSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach (['administrateur', 'chef_departement', 'agent_scolarite'] as $libelle) {
+        foreach (['administrateur', 'chef_departement', 'agent_scolarite', 'enseignant'] as $libelle) {
             Role::firstOrCreate(['libelle' => $libelle]);
         }
     }

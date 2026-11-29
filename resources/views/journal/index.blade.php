@@ -8,7 +8,14 @@
                 <option value="{{ $a }}" @selected($action === $a)>{{ $a }}</option>
             @endforeach
         </x-select>
-        <x-text-input type="date" name="date" :value="$date" />
+        <x-select name="user_id" class="w-56">
+            <option value="">Tous les utilisateurs</option>
+            @foreach ($utilisateurs as $u)
+                <option value="{{ $u->id }}" @selected((string) $userId === (string) $u->id)>{{ $u->name }}</option>
+            @endforeach
+        </x-select>
+        <x-text-input type="date" name="du" :value="$du" title="Du" />
+        <x-text-input type="date" name="au" :value="$au" title="Au" />
         <x-btn>Filtrer</x-btn>
         <x-btn variant="secondary" :href="route('journal.index')">Réinitialiser</x-btn>
     </form>
