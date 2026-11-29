@@ -33,18 +33,22 @@ function createPvContext(string $suffix, string $statut = 'brouillon'): array
     $admin = User::factory()->create([
         'role_id' => $roles['administrateur']->id,
         'departement_id' => null,
+        'actif' => true,
     ]);
     $agent = User::factory()->create([
         'role_id' => $roles['agent_scolarite']->id,
         'departement_id' => null,
+        'actif' => true,
     ]);
     $chef = User::factory()->create([
         'role_id' => $roles['chef_departement']->id,
         'departement_id' => $departement->id,
+        'actif' => true,
     ]);
     $chefSansDepartement = User::factory()->create([
         'role_id' => $roles['chef_departement']->id,
         'departement_id' => null,
+        'actif' => true,
     ]);
     $pv = Pv::create([
         'promotion_id' => $promotion->id,
@@ -83,6 +87,81 @@ function createPvContext(string $suffix, string $statut = 'brouillon'): array
     );
 }
 
+function apercuImport($test, array $context, string $csv, string $semestre = 'S1', string $session = 'normale'): string
+{
+    Storage::fake('local');
+
+    $response = $test->post(route('pvs.import.store'), [
+        'fichiers' => [UploadedFile::fake()->createWithContent('resultats.csv', $csv)],
+        'lignes' => [[
+            'annee_id' => $context['annee']->id,
+            'filiere_id' => $context['filiere']->id,
+            'niveau_id' => $context['niveau']->id,
+            'semestre' => $semestre,
+            'session' => $session,
+        ]],
+    ]);
+    $response->assertOk();
+
+    return $response->viewData('token');
+}
+
+const CSV_ENTETE = "matricule,nom,prenoms,moyenne,credits_valides,decision\n";
+
+it('imports through preview then confirmation', function () {
+    $c = createPvContext('imp-ok');
+    $this->actingAs($c['agent']);
+    $token = apercuImport($this, $c, CSV_ENTETE."M-new1,Nom,Prenom,14,60,admis\nM-new2,Nom,Prenom,11,45,ajourne\n");
+
+    $this->post(route('pvs.import.confirm'), ['token' => $token])
+        ->assertRedirect(route('pvs.import'));
+
+    $this->assertDatabaseHas('etudiants', ['matricule' => 'M-new1']);
+    expect(Resultat::where('pv_id', $c['pv']->id)->count())->toBe(3);
+});
+
+it('imports valid rows and reports the malformed one', function () {
+    $c = createPvContext('imp-bad');
+    $this->actingAs($c['agent']);
+    $token = apercuImport($this, $c, CSV_ENTETE."M-a,Nom,Prenom,13,60,admis\nM-b,Nom,Prenom,abc,60,admis\n");
+
+    $this->post(route('pvs.import.confirm'), ['token' => $token])
+        ->assertSessionHas('import_rapport', fn ($r) => $r[0]['importees'] === 1 && count($r[0]['rejets']) === 1);
+
+    $this->assertDatabaseMissing('etudiants', ['matricule' => 'M-b']);
+});
+
+it('refuses an agent import into a validated PV', function () {
+    $c = createPvContext('imp-lock', 'valide');
+    $this->actingAs($c['agent']);
+    $token = apercuImport($this, $c, CSV_ENTETE."M-x,Nom,Prenom,15,60,admis\n");
+
+    $this->post(route('pvs.import.confirm'), ['token' => $token])
+        ->assertSessionHas('import_rapport', fn ($r) => $r[0]['erreur'] !== null && $r[0]['importees'] === 0);
+
+    $this->assertDatabaseMissing('etudiants', ['matricule' => 'M-x']);
+    expect(Resultat::where('pv_id', $c['pv']->id)->count())->toBe(1);
+});
+
+it('lets an admin import into a validated PV and logs the override', function () {
+    $c = createPvContext('imp-admin', 'valide');
+    $this->actingAs($c['admin']);
+    $token = apercuImport($this, $c, CSV_ENTETE."M-y,Nom,Prenom,15,60,admis\n");
+
+    $this->post(route('pvs.import.confirm'), ['token' => $token]);
+
+    expect(Resultat::where('pv_id', $c['pv']->id)->count())->toBe(2);
+    $this->assertDatabaseHas('evenement_journals', ['action' => 'pv.locked_import_override']);
+});
+
+it('forbids the department chief from importing', function () {
+    $c = createPvContext('imp-chef');
+
+    $this->actingAs($c['chef'])
+        ->post(route('pvs.import.store'), [])
+        ->assertForbidden();
+});
+
 function updatePvPayload(array $context): array
 {
     return [
@@ -90,6 +169,8 @@ function updatePvPayload(array $context): array
         'reference' => $context['pv']->reference,
         'date_deliberation' => '2026-06-15',
         'president_jury' => 'Président',
+        'semestre' => 'S1',
+        'session' => 'normale',
     ];
 }
 
@@ -160,28 +241,12 @@ it('locks validated PV writes except for logged administrator overrides', functi
     $this->post(route('pvs.resultats.store', $context['pv']), $resultats)
         ->assertUnprocessable();
 
-    $this->post(route('pvs.import.store'), [
-        'promotion_id' => $context['promotion']->id,
-        'fichier' => UploadedFile::fake()->createWithContent(
-            'locked.csv',
-            "matricule,nom,prenoms,moyenne\nM-locked,Nom,Prénom,13\n",
-        ),
-    ])->assertUnprocessable();
 
     $this->actingAs($context['admin'])
         ->put(route('pvs.update', $context['pv']), updatePvPayload($context))
         ->assertRedirect(route('pvs.show', $context['pv']));
     $this->post(route('pvs.resultats.store', $context['pv']), $resultats)
         ->assertRedirect();
-
-    $adminCsv = UploadedFile::fake()->createWithContent(
-        'admin-locked.csv',
-        "matricule,nom,prenoms,moyenne\nM-locked,Nom,Prénom,13\n",
-    );
-    $this->post(route('pvs.import.store'), [
-        'promotion_id' => $context['promotion']->id,
-        'fichier' => $adminCsv,
-    ])->assertRedirect(route('pvs.show', $context['pv']));
 
     $this->assertDatabaseHas('evenement_journals', [
         'action' => 'pv.locked_update_override',
@@ -191,10 +256,7 @@ it('locks validated PV writes except for logged administrator overrides', functi
         'action' => 'pv.locked_resultats_override',
         'cible' => $context['pv']->reference,
     ]);
-    $this->assertDatabaseHas('evenement_journals', [
-        'action' => 'pv.locked_import_override',
-        'cible' => $context['pv']->reference,
-    ]);
+    
 });
 
 it('limits PV, student, and detail access to visible departments', function () {
@@ -235,37 +297,4 @@ it('serves private PV files only to users who can see that PV and logs access', 
     $other = createPvContext('private-hidden');
     $this->get(route('pvs.fichier', $other['pv']))->assertNotFound();
     Storage::disk('local')->delete('pvs/private.pdf');
-});
-
-it('imports CSV rows transactionally and reports malformed rows by line', function () {
-    $context = createPvContext('csv-import');
-    $csv = UploadedFile::fake()->createWithContent(
-        'resultats.csv',
-        "matricule,nom,prenoms,moyenne,credits_valides,decision\n".
-        "M-csv-import,Nom,Prénom,15,60,admis\n".
-        "NEW-001,Nouveau,Étudiant,12,45,admis\n".
-        "BAD-001,Nom,Prénom,25,60,admis\n",
-    );
-
-    $this->actingAs($context['agent'])
-        ->post(route('pvs.import.store'), [
-            'promotion_id' => $context['promotion']->id,
-            'fichier' => $csv,
-        ])
-        ->assertRedirect(route('pvs.show', $context['pv']))
-        ->assertSessionHas('import_errors', [
-            ['ligne' => 4, 'message' => 'Moyenne invalide.'],
-        ]);
-
-    $this->assertDatabaseHas('resultats', [
-        'pv_id' => $context['pv']->id,
-        'etudiant_id' => $context['etudiant']->id,
-        'moyenne' => 15,
-    ]);
-    $this->assertDatabaseHas('etudiants', ['matricule' => 'NEW-001']);
-    $this->assertDatabaseHas('resultats', [
-        'pv_id' => $context['pv']->id,
-        'etudiant_id' => Etudiant::where('matricule', 'NEW-001')->value('id'),
-        'moyenne' => 12,
-    ]);
 });
