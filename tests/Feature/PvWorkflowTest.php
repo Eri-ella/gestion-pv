@@ -359,3 +359,43 @@ it('copies the classes of one year to another', function () {
         'classe' => 'A',
     ]);
 });
+
+it('limits missing class listings to the department chief department', function () {
+    $c = createPvContext('missing-own');
+    $other = createPvContext('missing-other');
+
+    Promotion::create([
+        'annee_universitaire_id' => $c['annee']->id,
+        'filiere_id' => $c['filiere']->id,
+        'niveau_id' => $c['niveau']->id,
+        'classe' => 'B',
+    ]);
+    Promotion::create([
+        'annee_universitaire_id' => $c['annee']->id,
+        'filiere_id' => $other['filiere']->id,
+        'niveau_id' => $other['niveau']->id,
+        'classe' => 'C',
+    ]);
+
+    $this->actingAs($c['chef'])
+        ->get(route('pvs.manquants', ['annee_id' => $c['annee']->id]))
+        ->assertOk()
+        ->assertSee($c['filiere']->code)
+        ->assertDontSee($other['filiere']->code);
+});
+
+it('allows the administrator, school clerk, and department chief to view missing PVs', function () {
+    $c = createPvContext('missing-roles');
+
+    foreach (['admin', 'agent', 'chef'] as $role) {
+        $this->actingAs($c[$role])
+            ->get(route('pvs.manquants'))
+            ->assertOk();
+    }
+
+    $this->actingAs($c['admin'])
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Classes sans PV (0)')
+        ->assertSee('PV sans scan (1)');
+});

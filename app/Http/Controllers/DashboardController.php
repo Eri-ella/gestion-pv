@@ -22,9 +22,9 @@ class DashboardController extends Controller
         $courante = AnneeUniversitaire::where('courante', true)->value('id');
         $promotionsCourantes = fn () => Promotion::visiblePar($user)->where('annee_universitaire_id', $courante);
 
-        // PV attendus = une promotion = un PV
+        // PV attendus = une classe = un PV
         $attendus = $promotionsCourantes()->count();
-        // Une promotion est « numérisée » dès qu'au moins un de ses PV a un scan
+        // Une classe est « numérisée » dès que son PV a un scan.
         $numerises = $promotionsCourantes()
             ->whereHas('pvs', fn (Builder $p) => $p->whereNotNull('fichier_path'))
             ->count();
@@ -69,10 +69,31 @@ class DashboardController extends Controller
             'restants' => max(0, $attendus - $numerises),
         ];
 
-        // Promotions sans PV, ou dont le PV n'a pas encore de scan
-        $aNumeriser = $promotionsCourantes()
+        $sansPvCount = $promotionsCourantes()->whereDoesntHave('pvs')->count();
+        $sansPv = $promotionsCourantes()
+            ->whereDoesntHave('pvs')
+            ->with(['annee', 'filiere', 'niveau'])
+            ->join('niveaux', 'niveaux.id', '=', 'promotions.niveau_id')
+            ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
+            ->select('promotions.*')
+            ->orderBy('niveaux.ordre')
+            ->orderBy('filieres.code')
+            ->orderBy('promotions.classe')
+            ->limit(6)
+            ->get();
+
+        $sansScanCount = $promotionsCourantes()
+            ->whereHas('pv', fn (Builder $pv) => $pv->whereNull('fichier_path'))
+            ->count();
+        $sansScan = $promotionsCourantes()
+            ->whereHas('pv', fn (Builder $pv) => $pv->whereNull('fichier_path'))
             ->with(['annee', 'filiere', 'niveau', 'pv'])
-            ->whereDoesntHave('pvs', fn (Builder $p) => $p->whereNotNull('fichier_path'))
+            ->join('niveaux', 'niveaux.id', '=', 'promotions.niveau_id')
+            ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
+            ->select('promotions.*')
+            ->orderBy('niveaux.ordre')
+            ->orderBy('filieres.code')
+            ->orderBy('promotions.classe')
             ->limit(6)
             ->get();
 
@@ -84,7 +105,8 @@ class DashboardController extends Controller
 
         return view('dashboard', compact(
             'attendus', 'numerises', 'valides', 'brouillons', 'etudiants', 'promotionsAvecEtudiants',
-            'decisions', 'admis', 'tauxGlobal', 'graphique', 'donut', 'aNumeriser', 'recents',
+            'decisions', 'admis', 'tauxGlobal', 'graphique', 'donut',
+            'sansPv', 'sansPvCount', 'sansScan', 'sansScanCount', 'recents',
         ));
     }
 }

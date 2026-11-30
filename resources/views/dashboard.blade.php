@@ -97,23 +97,50 @@
         </x-card>
 
         <x-card class="p-6">
-            <h2 class="font-semibold text-slate-900">PV à numériser</h2>
-            <p class="mt-0.5 text-sm text-slate-500">Promotions sans PV ou sans scan</p>
-            <ul class="mt-4 space-y-2">
-                @forelse ($aNumeriser as $promo)
-                    <li class="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm">
-                        <span class="truncate text-slate-700">{{ $promo->libelle }}</span>
-                        @if (auth()->user()->isRole('administrateur', 'agent_scolarite'))
-                            <a class="shrink-0 font-medium text-brand-600 hover:underline"
-                                href="{{ $promo->pv ? route('pvs.edit', $promo->pv) : route('pvs.create', ['promotion_id' => $promo->id]) }}">
-                                {{ $promo->pv ? 'Ajouter le scan' : 'Créer' }}
-                            </a>
-                        @endif
-                    </li>
-                @empty
-                    <li class="py-6 text-center text-sm text-slate-500">Tous les PV attendus sont numérisés 🎉</li>
-                @endforelse
-            </ul>
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="font-semibold text-slate-900">PV manquants</h2>
+                <a href="{{ route('pvs.manquants') }}" class="text-sm font-medium text-brand-600 hover:underline">Tout voir</a>
+            </div>
+            @php $peutGererPvs = auth()->user()->isRole('administrateur', 'agent_scolarite'); @endphp
+            @if ($sansPvCount === 0 && $sansScanCount === 0)
+                <p class="mt-4 rounded-lg border border-brand-200 bg-brand-50 px-3 py-3 text-sm text-brand-800">
+                    Tout est complet : chaque classe a son PV et chaque PV a son scan.
+                </p>
+            @else
+                <div class="mt-4 space-y-5">
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-800">Classes sans PV ({{ $sansPvCount }})</h3>
+                        <ul class="mt-2 space-y-2">
+                            @forelse ($sansPv as $classe)
+                                <li class="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+                                    <span class="truncate text-slate-700">{{ $classe->filiere->code }} · {{ $classe->niveau->libelle }} · Classe {{ $classe->classe }}</span>
+                                    @if ($peutGererPvs)
+                                        <x-btn variant="secondary" :href="route('pvs.create', ['promotion_id' => $classe->id])">Créer</x-btn>
+                                    @endif
+                                </li>
+                            @empty
+                                <li class="py-2 text-sm text-slate-500">Aucune classe sans PV.</li>
+                            @endforelse
+                        </ul>
+                    </section>
+
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-800">PV sans scan ({{ $sansScanCount }})</h3>
+                        <ul class="mt-2 space-y-2">
+                            @forelse ($sansScan as $classe)
+                                <li class="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+                                    <span class="truncate text-slate-700">{{ $classe->filiere->code }} · {{ $classe->niveau->libelle }} · Classe {{ $classe->classe }}</span>
+                                    @if ($peutGererPvs && (auth()->user()->isRole('administrateur') || $classe->pv->statut === 'brouillon'))
+                                        <x-btn variant="secondary" :href="route('pvs.edit', $classe->pv)">Ajouter le scan</x-btn>
+                                    @endif
+                                </li>
+                            @empty
+                                <li class="py-2 text-sm text-slate-500">Aucun PV sans scan.</li>
+                            @endforelse
+                        </ul>
+                    </section>
+                </div>
+            @endif
         </x-card>
     </div>
 

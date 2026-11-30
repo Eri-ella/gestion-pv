@@ -102,6 +102,45 @@ class PvController extends Controller
         ]);
     }
 
+    public function manquants(Request $request)
+    {
+        $user = $this->authenticatedUser($request);
+        $anneeId = $request->has('annee_id')
+            ? $request->input('annee_id')
+            : AnneeUniversitaire::where('courante', true)->value('id');
+
+        $classesSansPv = Promotion::visiblePar($user)
+            ->where('annee_universitaire_id', $anneeId)
+            ->whereDoesntHave('pvs')
+            ->with(['annee', 'filiere', 'niveau'])
+            ->join('niveaux', 'niveaux.id', '=', 'promotions.niveau_id')
+            ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
+            ->select('promotions.*')
+            ->orderBy('niveaux.ordre')
+            ->orderBy('filieres.code')
+            ->orderBy('promotions.classe')
+            ->get();
+
+        $pvsSansScan = Promotion::visiblePar($user)
+            ->where('annee_universitaire_id', $anneeId)
+            ->whereHas('pv', fn (Builder $pv) => $pv->whereNull('fichier_path'))
+            ->with(['annee', 'filiere', 'niveau', 'pv'])
+            ->join('niveaux', 'niveaux.id', '=', 'promotions.niveau_id')
+            ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
+            ->select('promotions.*')
+            ->orderBy('niveaux.ordre')
+            ->orderBy('filieres.code')
+            ->orderBy('promotions.classe')
+            ->get();
+
+        return view('pvs.manquants', [
+            'anneeId' => $anneeId,
+            'annees' => AnneeUniversitaire::orderByDesc('libelle')->get(),
+            'classesSansPv' => $classesSansPv,
+            'pvsSansScan' => $pvsSansScan,
+        ]);
+    }
+
     public function create(Request $request)
     {
         $this->authorizeRole($this->authenticatedUser($request), 'administrateur', 'agent_scolarite');

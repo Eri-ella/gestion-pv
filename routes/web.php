@@ -47,6 +47,7 @@ Route::middleware(['auth', 'actif'])->group(function () {
     Route::controller(PvController::class)->prefix('pvs')->name('pvs.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
+        Route::get('/manquants', 'manquants')->name('manquants');
         Route::post('/', 'store')->name('store');
         Route::get('/{pv}', 'show')->name('show');
         Route::get('/{pv}/edit', 'edit')->name('edit');
