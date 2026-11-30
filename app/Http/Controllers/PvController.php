@@ -11,12 +11,16 @@ use App\Models\Pv;
 use App\Models\Resultat;
 use App\Models\User;
 use App\Support\Journal;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class PvController extends Controller
@@ -36,8 +40,189 @@ class PvController extends Controller
         $anneeId = $request->has('annee_id')
             ? $request->input('annee_id')
             : AnneeUniversitaire::where('courante', true)->value('id');
-        $pvs = Pv::visiblePar($user)
+        $pvs = $this->pvsFiltres($request, $user)
             ->with(self::PV_RELATIONS)
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('pvs.index', [
+            'pvs' => $pvs,
+            'anneeId' => $anneeId,
+            'classes' => Promotion::whereHas('pvs', fn (Builder $query) => $query->visiblePar($user))
+                ->distinct()
+                ->orderBy('classe')
+                ->pluck('classe'),
+            'annees' => AnneeUniversitaire::whereHas(
+                'promotions.pvs',
+                fn (Builder $query) => $query->visiblePar($user),
+            )->orderBy('libelle')->get(),
+            'filieres' => Filiere::whereHas(
+                'promotions.pvs',
+                fn (Builder $query) => $query->visiblePar($user),
+            )->orderBy('libelle')->get(),
+            'niveaux' => Niveau::whereHas(
+                'promotions.pvs',
+                fn (Builder $query) => $query->visiblePar($user),
+            )->orderBy('ordre')->get(),
+        ]);
+    }
+
+    public function exporterListe(Request $request, string $format)
+    {
+        abort_unless($format === 'xlsx', 404);
+        $user = $this->authenticatedUser($request);
+        $pvs = $this->pvsFiltres($request, $user)
+            ->with(['promotion.annee', 'promotion.filiere', 'promotion.niveau'])
+            ->withCount('resultats')
+            ->get();
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('PV');
+        $sheet->fromArray([[
+            'Année',
+            'Niveau',
+            'Filière',
+            'Classe',
+            'Référence',
+            'Statut',
+            'Date de délibération',
+            'Nombre de résultats',
+            'Scan',
+        ]], null, 'A1');
+
+        foreach ($pvs->values() as $index => $pv) {
+            $sheet->fromArray([[
+                $pv->promotion->annee->libelle,
+                $pv->promotion->niveau->libelle,
+                $pv->promotion->filiere->code,
+                $pv->promotion->classe,
+                $pv->reference,
+                match ($pv->statut) {
+                    'brouillon' => 'Brouillon',
+                    'valide' => 'Validé',
+                    'archive' => 'Archivé',
+                    default => $pv->statut,
+                },
+                $pv->date_deliberation?->format('d/m/Y'),
+                $pv->resultats_count,
+                $pv->fichier_path ? 'Oui' : 'Non',
+            ]], null, 'A'.($index + 2));
+        }
+
+        $sheet->getStyle('A1:I1')->getFont()->setBold(true);
+        Journal::enregistrer('pv.exporte', 'liste', 'Export de la liste des PV en Excel.');
+
+        return response()->streamDownload(
+            fn () => (new Xlsx($spreadsheet))->save('php://output'),
+            'pv-'.now()->format('Y-m-d').'.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        );
+    }
+
+    public function exporterResultats(Request $request, string $pv, string $format)
+    {
+        abort_unless(in_array($format, ['xlsx', 'pdf'], true), 404);
+        $user = $this->authenticatedUser($request);
+        $pv = $this->visiblePv($user, $pv);
+        $resultats = $pv->resultats
+            ->sortBy(fn (Resultat $resultat) => $resultat->etudiant->nom.' '.$resultat->etudiant->prenoms)
+            ->values();
+        $decisions = $resultats->whereNotNull('decision');
+        $comptes = [
+            'effectif' => $resultats->count(),
+            'admis' => $decisions->where('decision', 'admis')->count(),
+            'ajournes' => $decisions->where('decision', 'ajourne')->count(),
+            'rattrapage' => $decisions->where('decision', 'rattrapage')->count(),
+            'taux' => $decisions->count() > 0
+                ? round($decisions->where('decision', 'admis')->count() / $decisions->count() * 100, 1)
+                : null,
+        ];
+
+        if ($format === 'pdf') {
+            $viewData = compact('pv', 'resultats', 'comptes');
+            $filename = 'pv-resultats-'.$pv->getKey().'.pdf';
+            Journal::enregistrer('pv.exporte', $pv->reference, 'Export PDF des résultats du PV.');
+
+            return Pdf::loadView('pvs.export-pdf', $viewData)
+                ->setPaper('a4', 'landscape')
+                ->download($filename);
+        }
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Résultats');
+        $ligneMetadata = 1;
+        if ($pv->statut === 'brouillon') {
+            $sheet->setCellValue('A1', 'BROUILLON');
+            $sheet->getStyle('A1')->getFont()->setBold(true)->getColor()->setRGB('C00000');
+            $ligneMetadata = 3;
+        }
+
+        $sheet->fromArray([
+            ['Référence', $pv->reference],
+            ['Année', $pv->promotion->annee->libelle],
+            ['Niveau', $pv->promotion->niveau->libelle],
+            ['Filière', $pv->promotion->filiere->code.' — '.$pv->promotion->filiere->libelle],
+            ['Classe', $pv->promotion->classe],
+            ['Statut', $pv->statut === 'brouillon' ? 'Brouillon' : ucfirst($pv->statut)],
+            ['Date de délibération', $pv->date_deliberation?->format('d/m/Y') ?? '—'],
+            ['Président du jury', $pv->president_jury ?? '—'],
+        ], null, 'A'.$ligneMetadata);
+
+        $ligneEntete = $ligneMetadata + 9;
+        $sheet->fromArray([[
+            'Matricule',
+            'Nom',
+            'Prénoms',
+            'Moyenne',
+            'Crédits validés',
+            'Décision',
+        ]], null, 'A'.$ligneEntete);
+        $sheet->getStyle('A'.$ligneEntete.':F'.$ligneEntete)->getFont()->setBold(true);
+
+        foreach ($resultats as $index => $resultat) {
+            $ligne = $ligneEntete + $index + 1;
+            $sheet->setCellValueExplicit('A'.$ligne, (string) $resultat->etudiant->matricule, DataType::TYPE_STRING);
+            $sheet->fromArray([[
+                $resultat->etudiant->nom,
+                $resultat->etudiant->prenoms,
+                $resultat->moyenne,
+                $resultat->credits_valides,
+                match ($resultat->decision) {
+                    'admis' => 'Admis',
+                    'ajourne' => 'Ajourné',
+                    'rattrapage' => 'Rattrapage',
+                    default => '—',
+                },
+            ]], null, 'B'.$ligne);
+        }
+
+        $ligneResume = $ligneEntete + $resultats->count() + 2;
+        $sheet->fromArray([
+            ['Effectif', $comptes['effectif']],
+            ['Admis', $comptes['admis']],
+            ['Ajournés', $comptes['ajournes']],
+            ['Rattrapage', $comptes['rattrapage']],
+            ['Taux de réussite', $comptes['taux'] !== null ? $comptes['taux'].' %' : '—'],
+        ], null, 'A'.$ligneResume);
+
+        Journal::enregistrer('pv.exporte', $pv->reference, 'Export Excel des résultats du PV.');
+
+        return response()->streamDownload(
+            fn () => (new Xlsx($spreadsheet))->save('php://output'),
+            'pv-resultats-'.$pv->getKey().'.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        );
+    }
+
+    private function pvsFiltres(Request $request, User $user): Builder
+    {
+        $anneeId = $request->has('annee_id')
+            ? $request->input('annee_id')
+            : AnneeUniversitaire::where('courante', true)->value('id');
+
+        return Pv::visiblePar($user)
             ->when($anneeId, fn (Builder $query, $id) => $query->whereHas(
                 'promotion',
                 fn (Builder $promotions) => $promotions->where('annee_universitaire_id', $id),
@@ -76,30 +261,7 @@ class PvController extends Controller
             ->orderByDesc('annee_universitaires.libelle')
             ->orderBy('niveaux.ordre')
             ->orderBy('filieres.code')
-            ->orderBy('promotions.classe')
-            ->paginate(15)
-            ->withQueryString();
-
-        return view('pvs.index', [
-            'pvs' => $pvs,
-            'anneeId' => $anneeId,
-            'classes' => Promotion::whereHas('pvs', fn (Builder $query) => $query->visiblePar($user))
-                ->distinct()
-                ->orderBy('classe')
-                ->pluck('classe'),
-            'annees' => AnneeUniversitaire::whereHas(
-                'promotions.pvs',
-                fn (Builder $query) => $query->visiblePar($user),
-            )->orderBy('libelle')->get(),
-            'filieres' => Filiere::whereHas(
-                'promotions.pvs',
-                fn (Builder $query) => $query->visiblePar($user),
-            )->orderBy('libelle')->get(),
-            'niveaux' => Niveau::whereHas(
-                'promotions.pvs',
-                fn (Builder $query) => $query->visiblePar($user),
-            )->orderBy('ordre')->get(),
-        ]);
+            ->orderBy('promotions.classe');
     }
 
     public function manquants(Request $request)

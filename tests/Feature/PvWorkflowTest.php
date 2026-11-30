@@ -12,6 +12,8 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 function createPvContext(string $suffix, string $statut = 'brouillon'): array
 {
@@ -398,4 +400,106 @@ it('allows the administrator, school clerk, and department chief to view missing
         ->assertOk()
         ->assertSee('Classes sans PV (0)')
         ->assertSee('PV sans scan (1)');
+});
+
+it('exports PV results as Excel and records the export', function () {
+    $c = createPvContext('export-resultats');
+
+    $response = $this->actingAs($c['admin'])
+        ->get(route('pvs.resultats.export', [$c['pv'], 'xlsx']));
+
+    $response->assertOk()
+        ->assertStreamed()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    $temporaryPath = tempnam(sys_get_temp_dir(), 'pv-resultats-');
+    $this->assertNotFalse($temporaryPath);
+
+    try {
+        file_put_contents($temporaryPath, $response->streamedContent());
+        $workbook = IOFactory::load($temporaryPath);
+        $sheet = $workbook->getActiveSheet();
+        $matricule = $sheet->getCell('A13');
+        expect($sheet->getCell('A1')->getValue())->toBe('BROUILLON')
+            ->and($matricule->getValue())->toBe('M-export-resultats')
+            ->and($matricule->getDataType())->toBe(DataType::TYPE_STRING);
+        $workbook->disconnectWorksheets();
+    } finally {
+        unlink($temporaryPath);
+    }
+
+    $this->assertDatabaseHas('evenement_journals', [
+        'action' => 'pv.exporte',
+        'cible' => $c['pv']->reference,
+    ]);
+});
+
+it('exports PV results as PDF', function () {
+    $c = createPvContext('export-pdf');
+
+    $this->actingAs($c['admin'])
+        ->get(route('pvs.resultats.export', [$c['pv'], 'pdf']))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+});
+
+it('exports success statistics for authorized roles', function () {
+    $c = createPvContext('export-statistiques');
+
+    $response = $this->actingAs($c['admin'])
+        ->get(route('statistiques.export'));
+
+    $response->assertOk()
+        ->assertStreamed()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $this->assertDatabaseHas('evenement_journals', [
+        'action' => 'pv.exporte',
+        'cible' => 'liste',
+    ]);
+});
+
+it('hides results exports from a department chief outside their scope', function () {
+    $own = createPvContext('export-scope-own');
+    $other = createPvContext('export-scope-other');
+
+    $this->actingAs($own['chef'])
+        ->get(route('pvs.resultats.export', [$other['pv'], 'xlsx']))
+        ->assertNotFound();
+});
+
+it('exports only PVs matching the class filter', function () {
+    $c = createPvContext('export-filtre');
+    $promotionB = Promotion::create([
+        'annee_universitaire_id' => $c['annee']->id,
+        'filiere_id' => $c['filiere']->id,
+        'niveau_id' => $c['niveau']->id,
+        'classe' => 'B',
+    ]);
+    Pv::create([
+        'promotion_id' => $promotionB->id,
+        'reference' => $promotionB->referencePv(),
+        'statut' => 'brouillon',
+        'cree_par' => $c['agent']->id,
+    ]);
+
+    $response = $this->actingAs($c['admin'])
+        ->get(route('pvs.export', ['format' => 'xlsx', 'classe' => 'B']));
+
+    $response->assertOk()
+        ->assertStreamed()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    $temporaryPath = tempnam(sys_get_temp_dir(), 'pv-export-');
+    $this->assertNotFalse($temporaryPath);
+
+    try {
+        file_put_contents($temporaryPath, $response->streamedContent());
+        $workbook = IOFactory::load($temporaryPath);
+        $rows = $workbook->getActiveSheet()->toArray();
+        $workbook->disconnectWorksheets();
+    } finally {
+        unlink($temporaryPath);
+    }
+
+    expect(array_column(array_slice($rows, 1), 3))->toBe(['B']);
 });

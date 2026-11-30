@@ -31,8 +31,15 @@
     {{-- Graphiques --}}
     <div class="mt-6 grid gap-4 lg:grid-cols-3">
         <x-card class="p-6 lg:col-span-2">
-            <h2 class="font-semibold text-slate-900">Taux de réussite par filière et par année</h2>
-            <p class="mt-0.5 text-sm text-slate-500">Étudiants admis / étudiants avec décision</p>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="font-semibold text-slate-900">Taux de réussite par filière et par année</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">Étudiants admis / étudiants avec décision</p>
+                </div>
+                @if (auth()->user()->isRole('administrateur', 'chef_departement'))
+                    <x-btn variant="secondary" :href="route('statistiques.export')">Exporter</x-btn>
+                @endif
+            </div>
 
             @if (count($graphique['labels']))
                 <div class="relative mt-4 h-72"><canvas id="chart-reussite"></canvas></div>

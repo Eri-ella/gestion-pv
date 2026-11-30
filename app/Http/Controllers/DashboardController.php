@@ -6,14 +6,17 @@ use App\Models\AnneeUniversitaire;
 use App\Models\Etudiant;
 use App\Models\Promotion;
 use App\Models\Pv;
-use App\Models\Resultat;
 use App\Models\User;
+use App\Services\StatistiquesReussite;
+use App\Support\Journal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, StatistiquesReussite $statistiques)
     {
         $user = $request->user();
         abort_unless($user instanceof User, 403);
@@ -34,17 +37,7 @@ class DashboardController extends Controller
         $etudiants = Etudiant::whereHas('resultats.pv', fn (Builder $q) => $q->visiblePar($user))->count();
         $promotionsAvecEtudiants = Promotion::visiblePar($user)->whereHas('etudiants')->count();
 
-        // Taux de réussite par filière et par année : admis / étudiants avec décision
-        $lignes = Resultat::query()
-            ->whereHas('pv', fn (Builder $q) => $q->visiblePar($user))
-            ->whereNotNull('resultats.decision')
-            ->join('pvs', 'pvs.id', '=', 'resultats.pv_id')
-            ->join('promotions', 'promotions.id', '=', 'pvs.promotion_id')
-            ->join('filieres', 'filieres.id', '=', 'promotions.filiere_id')
-            ->join('annee_universitaires', 'annee_universitaires.id', '=', 'promotions.annee_universitaire_id')
-            ->selectRaw("filieres.code as filiere, annee_universitaires.libelle as annee, count(*) as total, sum(case when resultats.decision = 'admis' then 1 else 0 end) as admis")
-            ->groupBy('filieres.code', 'annee_universitaires.libelle')
-            ->get();
+        $lignes = $statistiques->parFiliereEtAnnee($user);
 
         $decisions = (int) $lignes->sum('total');
         $admis = (int) $lignes->sum('admis');
@@ -108,5 +101,34 @@ class DashboardController extends Controller
             'decisions', 'admis', 'tauxGlobal', 'graphique', 'donut',
             'sansPv', 'sansPvCount', 'sansScan', 'sansScanCount', 'recents',
         ));
+    }
+
+    public function exporterStatistiques(Request $request, StatistiquesReussite $statistiques)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        abort_unless($user->isRole('administrateur', 'chef_departement'), 403);
+
+        $lignes = $statistiques->parFiliereEtAnnee($user);
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Réussite');
+        $sheet->fromArray([['Année', 'Filière', 'Décisions', 'Admis', 'Taux de réussite']], null, 'A1');
+
+        foreach ($lignes->values() as $index => $ligne) {
+            $taux = $ligne->total > 0 ? round($ligne->admis / $ligne->total * 100, 1) : 0;
+            $sheet->fromArray([
+                [$ligne->annee, $ligne->filiere, (int) $ligne->total, (int) $ligne->admis, $taux],
+            ], null, 'A'.($index + 2));
+        }
+
+        $sheet->getStyle('A1:E1')->getFont()->setBold(true);
+        Journal::enregistrer('pv.exporte', 'liste', 'Export des statistiques en Excel.');
+
+        return response()->streamDownload(
+            fn () => (new Xlsx($spreadsheet))->save('php://output'),
+            'statistiques-'.now()->format('Y-m-d').'.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        );
     }
 }

@@ -1,6 +1,9 @@
 <x-app-layout title="Procès-verbaux">
     <x-page-header title="Procès-verbaux" subtitle="Recherche multicritère : référence, étudiant, matricule, filière, année, niveau, classe, décision.">
         <x-slot:actions>
+            <x-btn variant="secondary" :href="route('pvs.export', array_merge(request()->query(), ['format' => 'xlsx']))">
+                Exporter (Excel)
+            </x-btn>
             @if (auth()->user()->isRole('administrateur', 'agent_scolarite'))
                 <x-btn variant="secondary" :href="route('pvs.import')"><x-icon name="upload" class="h-4 w-4" /> Importer</x-btn>
                 <x-btn :href="route('pvs.create')"><x-icon name="plus" class="h-4 w-4" /> Nouveau PV</x-btn>

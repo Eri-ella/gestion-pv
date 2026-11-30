@@ -25,6 +25,9 @@ Route::middleware(['auth', 'actif'])->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/statistiques/export', [DashboardController::class, 'exporterStatistiques'])
+        ->middleware('role:administrateur,chef_departement')
+        ->name('statistiques.export');
     Route::get('/recherche', SearchController::class)->name('recherche');
 
     // Profil de l'utilisateur connecté
@@ -49,6 +52,8 @@ Route::middleware(['auth', 'actif'])->group(function () {
         Route::get('/create', 'create')->name('create');
         Route::get('/manquants', 'manquants')->name('manquants');
         Route::post('/', 'store')->name('store');
+        Route::get('/export/{format}', 'exporterListe')->name('export');
+        Route::get('/{pv}/export/{format}', 'exporterResultats')->name('resultats.export');
         Route::get('/{pv}', 'show')->name('show');
         Route::get('/{pv}/edit', 'edit')->name('edit');
         Route::put('/{pv}', 'update')->name('update');
