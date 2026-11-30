@@ -4,7 +4,7 @@
     <div class="grid max-w-5xl gap-6 lg:grid-cols-2">
         <div class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="mb-1 font-semibold">Importer des fichiers</h2>
-            <p class="mb-4 text-sm text-slate-500">Fichiers Excel (.xlsx, .xls, .ods), CSV, TSV ou TXT avec une ligne
+            <p class="mb-4 text-sm text-slate-500">Fichiers CSV ou TXT séparés par des virgules, avec une ligne
                 d'en-tête. Tu peux en déposer plusieurs à la fois.</p>
 
             <div class="mb-4 overflow-x-auto rounded-md bg-slate-50 p-3 text-xs">
@@ -38,9 +38,9 @@
                     class="cursor-pointer rounded-xl border-2 border-dashed p-8 text-center transition">
                     <p class="font-medium text-slate-700">Glisse tes fichiers ici</p>
                     <p class="text-sm text-slate-500">ou clique pour parcourir</p>
-                    <p class="mt-2 text-xs text-slate-400">.xlsx, .xls, .csv, .tsv, .txt, .ods</p>
+                    <p class="mt-2 text-xs text-slate-400">.csv, .txt</p>
                     <input x-ref="input" type="file" name="fichiers[]" multiple class="hidden"
-                        accept=".xlsx,.xls,.csv,.tsv,.txt,.ods" @change="add($event.target.files)">
+                                accept=".csv,.txt" @change="add($event.target.files)">
                 </div>
 
                 <ul class="space-y-2" x-show="files.length" x-cloak>

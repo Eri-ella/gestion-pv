@@ -1,12 +1,12 @@
 @php
     $u = auth()->user();
-    $tous = ['administrateur', 'agent_scolarite', 'direction', 'enseignant'];
+    $tous = ['administrateur', 'agent_scolarite', 'chef_departement'];
     $menu = [
         ['Tableau de bord', 'dashboard', 'dashboard', $tous],
         ['Procès-verbaux', 'pvs.index', 'pvs.*', $tous],
         ['Étudiants', 'etudiants.index', 'etudiants.*', $tous],
         ['Référentiels', 'referentiels.index', 'referentiels.*', ['administrateur']],
-        ['Journal', 'journal.index', 'journal.*', ['administrateur', 'direction']],
+        ['Journal', 'journal.index', 'journal.*', ['administrateur']],
         ['Utilisateurs', 'utilisateurs.index', 'utilisateurs.*', ['administrateur']],
         ['Mon profil', 'profile.edit', 'profile.*', $tous],
     ];

@@ -65,7 +65,7 @@
 
         <div class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="mb-1 font-semibold">PV manquants</h2>
-            <p class="mb-4 text-sm text-slate-500">Promotions sans PV de session normale.</p>
+            <p class="mb-4 text-sm text-slate-500">Promotions sans PV de délibération.</p>
             <ul class="divide-y divide-slate-100">
                 @forelse ($pvManquants as $p)
                     <li class="flex items-center justify-between py-2 text-sm">

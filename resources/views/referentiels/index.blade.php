@@ -3,10 +3,10 @@
 
     @php
         $types = [
-            'annees'    => ['Années académiques', $annees,    [['libelle', 'Libellé (2026-2027)', 'text'], ['date_debut', 'Début', 'date'], ['date_fin', 'Fin', 'date']]],
-            'filieres'  => ['Filières',           $filieres,  [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']]],
-            'niveaux'   => ['Niveaux',            $niveaux,   [['code', 'Code (L1, M2…)', 'text'], ['libelle', 'Libellé', 'text']]],
-            'semestres' => ['Semestres',          $semestres, [['code', 'Code (S1…)', 'text'], ['libelle', 'Libellé', 'text']]],
+            'annees'       => ['Années académiques', $annees,       [['libelle', 'Libellé (2026-2027)', 'text']]],
+            'departements' => ['Départements',       $departements, [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text']]],
+            'filieres'     => ['Filières',           $filieres,     [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text'], ['departement_id', 'Département', 'select']]],
+            'niveaux'      => ['Niveaux',            $niveaux,      [['code', 'Code', 'text'], ['libelle', 'Libellé', 'text'], ['ordre', 'Ordre', 'number']]],
         ];
         $routeCourante = \Illuminate\Support\Facades\Route::has('referentiels.courante');
     @endphp
@@ -35,7 +35,11 @@
                             @forelse ($items as $item)
                                 <tr>
                                     @foreach ($champs as $c)
-                                        @php $v = $item->{$c[0]}; @endphp
+                                        @php
+                                            $v = $c[0] === 'departement_id'
+                                                ? ($item->departement?->libelle ?? '—')
+                                                : $item->{$c[0]};
+                                        @endphp
                                         <td class="px-4 py-2">{{ $v instanceof \Carbon\Carbon ? $v->format('d/m/Y') : $v }}</td>
                                     @endforeach
 
@@ -77,7 +81,16 @@
                     @foreach ($champs as [$name, $label, $type])
                         <div>
                             <x-input-label :for="$key.'_'.$name" :value="$label" />
-                            <x-text-input :id="$key.'_'.$name" :type="$type" :name="$name" class="mt-1 w-full" required />
+                            @if ($type === 'select')
+                                <x-select :id="$key.'_'.$name" name="departement_id" class="mt-1 w-full" required>
+                                    <option value="">Choisir…</option>
+                                    @foreach ($departements as $departement)
+                                        <option value="{{ $departement->id }}">{{ $departement->libelle }}</option>
+                                    @endforeach
+                                </x-select>
+                            @else
+                                <x-text-input :id="$key.'_'.$name" :type="$type" :name="$name" class="mt-1 w-full" required />
+                            @endif
                         </div>
                     @endforeach
                     @if ($key === 'annees') <p x-show="err" x-cloak x-text="err" class="text-sm text-red-600"></p> @endif
