@@ -6,9 +6,8 @@
     @endphp
 
     {{-- Date du jour et filtre de période (envoyé en GET : ?du=...&au=...) --}}
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <p class="text-sm text-slate-500">Aujourd'hui : <span
-                class="font-medium text-slate-700">{{ now()->translatedFormat('l d F Y') }}</span></p>
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <p class="page-sub">{{ ucfirst(now()->translatedFormat('l d F Y')) }}</p>
         <form method="GET" action="{{ route('dashboard') }}" class="flex flex-wrap items-end gap-2">
             <div>
                 <x-input-label for="du" value="Du" />
@@ -25,54 +24,60 @@
         </form>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {{-- Chiffres clés : une seule bande --}}
+    <section class="stat-strip">
         <x-stat-card label="PV numérisés" :value="$stats['pv_numerises']" :hint="'sur ' . $stats['pv_attendus'] . ' attendus'" />
         <x-stat-card label="PV validés" :value="$stats['pv_total']" />
         <x-stat-card label="Étudiants référencés" :value="number_format($stats['etudiants'], 0, ',', ' ')" />
         <x-stat-card label="Taux de réussite global" :value="$stats['taux_global'] . ' %'" />
-    </div>
+    </section>
 
-    <div class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
-        <div class="flex items-center justify-between">
-            <h2 class="font-semibold">Avancement de la numérisation</h2>
-            <span class="text-sm text-slate-500">{{ $pct }} %</span>
+    <section class="panel mt-6">
+        <div class="mb-3 flex items-baseline justify-between gap-4">
+            <h2>Avancement de la numérisation</h2>
+            <span class="text-sm font-medium" style="color: var(--muted)">{{ $pct }} %</span>
         </div>
-        <div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-100">
-            <div class="h-full rounded-full bg-indigo-600" style="width: {{ $pct }}%"></div>
+        <div class="meter" role="progressbar" aria-valuenow="{{ $pct }}" aria-valuemin="0" aria-valuemax="100">
+            <span style="width: {{ $pct }}%"></span>
         </div>
-    </div>
+    </section>
 
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="mb-4 font-semibold">Taux de réussite par filière et par année</h2>
-            <div class="space-y-3">
+        <section class="panel">
+            <h2>Taux de réussite par filière et par année</h2>
+            <div class="mt-5 space-y-4">
                 @forelse ($tauxParFiliere as $t)
                     @php
                         // Compatible avec des tableaux ou des objets envoyés par le back
                         $tFiliere = data_get($t, 'filiere');
-                        $tAnnee = data_get($t, 'annee');
+                        $tAnnee = data_get($t, 'annee')
+                            ?? data_get($t, 'annee_libelle')
+                            ?? data_get($t, 'annee_academique')
+                            ?? data_get($t, 'annee.libelle')
+                            ?? data_get($t, 'libelle_annee');
                         $tTaux = (float) data_get($t, 'taux', 0);
                     @endphp
                     <div>
-                        <div class="flex justify-between text-sm">
-                            <span>{{ $tFiliere }} · {{ $tAnnee }}</span>
-                            <span class="font-medium">{{ $tTaux }} %</span>
+                        <div class="flex items-baseline justify-between gap-3 text-sm">
+                            <span>{{ $tFiliere }}@if ($tAnnee) <span style="color: var(--muted)">·
+                            {{ $tAnnee }}</span>@endif</span>
+                            <span class="font-semibold tabular-nums">{{ $tTaux }} %</span>
                         </div>
-                        <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
-                            <div class="h-full rounded-full {{ $tTaux >= 50 ? 'bg-emerald-500' : 'bg-red-500' }}"
-                                style="width: {{ min(100, max(0, $tTaux)) }}%"></div>
+                        <div class="meter meter-thin mt-1.5">
+                            <span
+                                style="width: {{ min(100, max(0, $tTaux)) }}%; background: {{ $tTaux >= 50 ? 'var(--forest)' : 'var(--bad)' }}"></span>
                         </div>
                     </div>
                 @empty
-                    <p class="text-sm text-slate-500">Aucune donnée pour le moment.</p>
+                    <p class="text-sm" style="color: var(--muted)">Aucune donnée pour le moment.</p>
                 @endforelse
             </div>
-        </div>
+        </section>
 
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="mb-1 font-semibold">PV manquants</h2>
-            <p class="mb-4 text-sm text-slate-500">Promotions sans PV de session normale.</p>
-            <ul class="divide-y divide-slate-100">
+        <section class="panel">
+            <h2>PV manquants</h2>
+            <p class="panel-sub">Promotions sans PV de session normale.</p>
+            <ul class="mt-4 divide-y" style="--tw-divide-opacity: 1">
                 @forelse ($pvManquants as $p)
                     @php
                         $pId = data_get($p, 'id');
@@ -82,17 +87,17 @@
                                 . data_get($p, 'niveau.code', data_get($p, 'niveau', '')) . ' · '
                                 . data_get($p, 'semestre.code', data_get($p, 'semestre', '')), ' ·');
                     @endphp
-                    <li class="flex items-center justify-between py-2 text-sm">
+                    <li class="flex items-center justify-between py-2.5 text-sm" style="border-color: var(--line)">
                         <span>{{ $pLib }}</span>
                         @if ($pId && auth()->user()->isRole('administrateur', 'agent_scolarite'))
                             <a href="{{ route('pvs.create', ['promotion_id' => $pId]) }}"
-                                class="text-indigo-600 hover:underline">Ajouter</a>
+                                class="font-medium text-indigo-600 hover:underline">Ajouter</a>
                         @endif
                     </li>
                 @empty
-                    <li class="py-2 text-sm text-emerald-700">Tous les PV attendus sont présents.</li>
+                    <li class="py-2.5 text-sm font-medium" style="color: var(--ok)">Tous les PV attendus sont présents.</li>
                 @endforelse
             </ul>
-        </div>
+        </section>
     </div>
 </x-app-layout>
