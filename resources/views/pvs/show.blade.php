@@ -14,6 +14,12 @@
             <x-badge-statut :statut="$pv->statut" class="mr-1" />
             <x-btn variant="secondary" :href="route('pvs.resultats.export', [$pv, 'xlsx'])">Excel</x-btn>
             <x-btn variant="secondary" :href="route('pvs.resultats.export', [$pv, 'pdf'])">PDF</x-btn>
+            @if ($ocrDisponible && $peutEditer)
+                <form method="POST" action="{{ route('pvs.ocr', $pv) }}">
+                    @csrf
+                    <x-btn variant="secondary">Lire le scan (OCR)</x-btn>
+                </form>
+            @endif
             @if ($peutEditer)
                 <x-btn variant="secondary" :href="route('pvs.edit', $pv)">Modifier</x-btn>
                 <x-btn variant="secondary" :href="route('pvs.import', ['promotion_id' => $pv->promotion_id])"><x-icon name="upload" class="h-4 w-4" /> Importer</x-btn>

@@ -10,12 +10,16 @@ use App\Models\Promotion;
 use App\Models\Pv;
 use App\Models\Resultat;
 use App\Models\User;
+use App\Services\OcrResultatParser;
+use App\Services\OcrService;
+use App\Services\ResultatImporter;
 use App\Support\Journal;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -346,12 +350,155 @@ class PvController extends Controller
         return redirect()->route('pvs.show', $pv)->with('success', 'PV créé avec succès.');
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $id, OcrService $ocrService)
     {
-        $pv = $this->visiblePv($this->authenticatedUser($request), $id);
+        $user = $this->authenticatedUser($request);
+        $pv = $this->visiblePv($user, $id);
+        $peutLireOcr = $user->isRole('administrateur')
+            || ($user->isRole('agent_scolarite') && $pv->statut === 'brouillon');
         Journal::enregistrer('pv.consulte', $pv->reference, 'Consultation de la fiche du PV.');
 
-        return view('pvs.show', compact('pv'));
+        return view('pvs.show', [
+            'pv' => $pv,
+            'ocrDisponible' => $peutLireOcr && $pv->fichier_path !== null && $ocrService->disponible(),
+        ]);
+    }
+
+    public function ocr(
+        Request $request,
+        string $pv,
+        OcrService $ocrService,
+        OcrResultatParser $parser,
+    ) {
+        $user = $this->authenticatedUser($request);
+        $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
+        $pv = $this->visiblePv($user, $pv);
+        $this->ensureEditable($pv, $user);
+        abort_unless(
+            $pv->fichier_path && Storage::disk('local')->exists($pv->fichier_path),
+            404,
+            'Le scan de ce PV est introuvable.',
+        );
+        abort_unless($ocrService->disponible(), 404, 'La lecture OCR n’est pas disponible.');
+        Journal::enregistrer('pv.ocr.read', $pv->reference, 'Lecture OCR du scan du PV.');
+
+        try {
+            $texte = $ocrService->lire(Storage::disk('local')->path($pv->fichier_path));
+        } catch (\RuntimeException $exception) {
+            return redirect()->route('pvs.show', $pv)->with('error', $exception->getMessage());
+        }
+
+        return view('pvs.ocr-apercu', [
+            'pv' => $pv,
+            'lignes' => $parser->lignes($texte),
+            'texte' => $texte,
+        ]);
+    }
+
+    public function confirmerOcr(Request $request, string $pv, OcrService $ocrService, ResultatImporter $importer)
+    {
+        $user = $this->authenticatedUser($request);
+        $this->authorizeRole($user, 'administrateur', 'agent_scolarite');
+        $pv = $this->visiblePv($user, $pv);
+        $lockedOverride = $this->ensureEditable($pv, $user);
+        abort_unless(
+            $pv->fichier_path && Storage::disk('local')->exists($pv->fichier_path),
+            404,
+            'Le scan de ce PV est introuvable.',
+        );
+        abort_unless($ocrService->disponible(), 404, 'La lecture OCR n’est pas disponible.');
+
+        $validator = Validator::make($request->all(), [
+            'lignes' => ['required', 'array', 'min:1'],
+            'lignes.*.ligne' => ['required', 'integer', 'min:1', 'max:100000'],
+            'lignes.*.matricule' => ['nullable', 'string', 'max:255'],
+            'lignes.*.nom' => ['nullable', 'string', 'max:255'],
+            'lignes.*.prenoms' => ['nullable', 'string', 'max:255'],
+            'lignes.*.moyenne' => ['nullable', 'string', 'max:20'],
+            'lignes.*.credits_valides' => ['nullable', 'string', 'max:20'],
+            'lignes.*.decision' => ['nullable', 'string', 'max:32'],
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->route('pvs.show', $pv)->withErrors($validator);
+        }
+
+        $data = $validator->validated();
+        $cheminTemporaire = tempnam(sys_get_temp_dir(), 'gestion-pv-ocr-');
+        if ($cheminTemporaire === false) {
+            throw new \RuntimeException('Impossible de préparer la validation des résultats OCR.');
+        }
+
+        try {
+            $flux = fopen($cheminTemporaire, 'wb');
+            if ($flux === false) {
+                throw new \RuntimeException('Impossible de préparer la validation des résultats OCR.');
+            }
+
+            $numerosLignes = [];
+            try {
+                if (fputcsv($flux, ['matricule', 'nom', 'prenoms', 'moyenne', 'credits_valides', 'decision'], ';', '"', '\\') === false) {
+                    throw new \RuntimeException('Impossible de préparer la validation des résultats OCR.');
+                }
+                foreach ($data['lignes'] as $ligne) {
+                    $valeurs = [
+                        trim((string) ($ligne['matricule'] ?? '')),
+                        trim((string) ($ligne['nom'] ?? '')),
+                        trim((string) ($ligne['prenoms'] ?? '')),
+                        trim((string) ($ligne['moyenne'] ?? '')),
+                        trim((string) ($ligne['credits_valides'] ?? '')),
+                        trim((string) ($ligne['decision'] ?? '')),
+                    ];
+                    if (implode('', $valeurs) === '') {
+                        continue;
+                    }
+
+                    if (fputcsv($flux, $valeurs, ';', '"', '\\') === false) {
+                        throw new \RuntimeException('Impossible de préparer la validation des résultats OCR.');
+                    }
+                    $numerosLignes[] = (int) $ligne['ligne'];
+                }
+            } finally {
+                fclose($flux);
+            }
+
+            if ($numerosLignes === []) {
+                return redirect()->route('pvs.show', $pv)
+                    ->withErrors(['lignes' => 'Indiquez au moins une ligne de résultat.']);
+            }
+
+            $analyse = $importer->analyser($cheminTemporaire, 'csv', $pv->promotion_id);
+            foreach ($analyse['lignes'] as $index => &$ligne) {
+                $ligne['ligne'] = $numerosLignes[$index];
+            }
+            unset($ligne);
+
+            [$importees, $rejets] = DB::transaction(function () use ($importer, $pv, $analyse, $lockedOverride) {
+                $resultatImport = $importer->importer($pv, $pv->promotion, $analyse['lignes']);
+                Journal::enregistrer(
+                    'pv.results.ocr_imported',
+                    $pv->reference,
+                    sprintf('%d importée(s), %d rejetée(s) après lecture OCR.', $resultatImport[0], count($resultatImport[1])),
+                );
+                if ($lockedOverride) {
+                    Journal::enregistrer(
+                        'pv.locked_import_override',
+                        $pv->reference,
+                        'Modification administrative d’un PV '.$pv->statut.' via OCR.',
+                    );
+                }
+
+                return $resultatImport;
+            });
+        } finally {
+            if (is_file($cheminTemporaire)) {
+                unlink($cheminTemporaire);
+            }
+        }
+
+        return redirect()->route('pvs.show', $pv)
+            ->with('success', $importees.' résultat(s) importé(s) par OCR.')
+            ->with('import_errors', $rejets);
     }
 
     public function edit(Request $request, string $id)

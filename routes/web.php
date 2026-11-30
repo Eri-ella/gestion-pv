@@ -54,6 +54,8 @@ Route::middleware(['auth', 'actif'])->group(function () {
         Route::post('/', 'store')->name('store');
         Route::get('/export/{format}', 'exporterListe')->name('export');
         Route::get('/{pv}/export/{format}', 'exporterResultats')->name('resultats.export');
+        Route::post('/{pv}/ocr', 'ocr')->name('ocr');
+        Route::post('/{pv}/ocr/confirmer', 'confirmerOcr')->name('ocr.confirm');
         Route::get('/{pv}', 'show')->name('show');
         Route::get('/{pv}/edit', 'edit')->name('edit');
         Route::put('/{pv}', 'update')->name('update');
