@@ -84,7 +84,7 @@
                     @endphp
                     <li class="flex items-center justify-between py-2 text-sm">
                         <span>{{ $pLib }}</span>
-                        @if ($pId && auth()->user()->aRole('administrateur', 'agent_scolarite'))
+                        @if ($pId && auth()->user()->isRole('administrateur', 'agent_scolarite'))
                             <a href="{{ route('pvs.create', ['promotion_id' => $pId]) }}"
                                 class="text-indigo-600 hover:underline">Ajouter</a>
                         @endif

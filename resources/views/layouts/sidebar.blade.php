@@ -20,10 +20,10 @@
     </div>
     <nav class="space-y-1 p-3">
         @foreach ($menu as [$label, $route, $actif, $roles])
-            @if ($u->aRole(...$roles))
+            @if ($u->isRole(...$roles))
                 <a href="{{ route($route) }}"
                     class="block rounded-md px-3 py-2 text-sm font-medium transition
-                                  {{ request()->routeIs($actif) ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white' }}">
+                                          {{ request()->routeIs($actif) ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white' }}">
                     {{ $label }}
                 </a>
             @endif
