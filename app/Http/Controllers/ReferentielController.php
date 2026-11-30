@@ -21,11 +21,25 @@ class ReferentielController extends Controller
             'filieres' => Filiere::with('departement')->orderBy('libelle')->get(),
             'niveaux' => Niveau::orderBy('ordre')->get(),
             'departements' => Departement::orderBy('libelle')->get(),
+            'classes' => Promotion::with(['annee', 'filiere', 'niveau'])
+                ->withCount(['pvs', 'etudiants'])
+                ->get()
+                ->sortBy([
+                    fn ($a, $b) => strcmp($b->annee->libelle, $a->annee->libelle),
+                    fn ($a, $b) => $a->niveau->ordre <=> $b->niveau->ordre,
+                    fn ($a, $b) => strcmp($a->filiere->code, $b->filiere->code),
+                    fn ($a, $b) => strcmp($a->classe, $b->classe),
+                ])
+                ->values(),
         ]);
     }
 
     public function store(Request $request, string $type)
     {
+        if ($type === 'classes') {
+            return $this->storeClasses($request);
+        }
+
         $data = $this->validateType($request, $type);
 
         if ($type === 'annees') {
@@ -51,6 +65,70 @@ class ReferentielController extends Controller
         return back()->with('success', 'Référentiel ajouté.');
     }
 
+    private function storeClasses(Request $request)
+    {
+        $data = $request->validate([
+            'annee_universitaire_id' => ['required', 'integer', 'exists:annee_universitaires,id'],
+            'filiere_id' => ['required', 'integer', 'exists:filieres,id'],
+            'niveau_id' => ['required', 'integer', 'exists:niveaux,id'],
+            'nombre' => ['required', 'integer', 'min:1', 'max:26'],
+        ]);
+
+        $creees = DB::transaction(function () use ($data): int {
+            $creees = 0;
+            for ($index = 0; $index < $data['nombre']; $index++) {
+                $promotion = Promotion::firstOrCreate([
+                    'annee_universitaire_id' => $data['annee_universitaire_id'],
+                    'filiere_id' => $data['filiere_id'],
+                    'niveau_id' => $data['niveau_id'],
+                    'classe' => chr(ord('A') + $index),
+                ]);
+
+                if ($promotion->wasRecentlyCreated) {
+                    $creees++;
+                }
+            }
+
+            return $creees;
+        });
+
+        Journal::enregistrer('referentiel.created', 'classes', $creees.' classe(s) créée(s)');
+
+        return back()->with('success', $creees > 0 ? $creees.' classe(s) ajoutée(s).' : 'Ces classes existent déjà.');
+    }
+
+    public function copierClasses(Request $request)
+    {
+        $data = $request->validate([
+            'source_id' => ['required', 'integer', 'exists:annee_universitaires,id'],
+            'cible_id' => ['required', 'integer', 'different:source_id', 'exists:annee_universitaires,id'],
+        ]);
+
+        $creees = DB::transaction(function () use ($data): int {
+            $creees = 0;
+            $classesSource = Promotion::where('annee_universitaire_id', $data['source_id'])->get();
+
+            foreach ($classesSource as $classe) {
+                $copie = Promotion::firstOrCreate([
+                    'annee_universitaire_id' => $data['cible_id'],
+                    'filiere_id' => $classe->filiere_id,
+                    'niveau_id' => $classe->niveau_id,
+                    'classe' => $classe->classe,
+                ]);
+
+                if ($copie->wasRecentlyCreated) {
+                    $creees++;
+                }
+            }
+
+            return $creees;
+        });
+
+        Journal::enregistrer('referentiel.created', 'classes', $creees.' classe(s) copiée(s)');
+
+        return back()->with('success', $creees.' classe(s) copiée(s). Ajustez-les ensuite si besoin.');
+    }
+
     /** Une seule année courante à la fois : les autres sont désactivées automatiquement. */
     public function definirCourante(AnneeUniversitaire $annee)
     {
@@ -71,6 +149,7 @@ class ReferentielController extends Controller
             'departements' => Departement::findOrFail($id),
             'filieres' => Filiere::findOrFail($id),
             'niveaux' => Niveau::findOrFail($id),
+            'classes' => Promotion::findOrFail($id),
             default => abort(404),
         };
 
@@ -101,6 +180,8 @@ class ReferentielController extends Controller
                 ? 'Cette filière est utilisée par des promotions / PV : suppression impossible.' : null,
             'niveaux' => Promotion::where('niveau_id', $model->id)->exists()
                 ? 'Ce niveau est utilisé par des promotions / PV : suppression impossible.' : null,
+            'classes' => $model->pvs()->exists() || $model->etudiants()->exists()
+                ? 'Cette classe a déjà un PV ou des étudiants : suppression impossible.' : null,
             'departements' => Filiere::where('departement_id', $model->id)->exists() || User::where('departement_id', $model->id)->exists()
                 ? 'Ce département est utilisé par des filières ou des comptes : suppression impossible.' : null,
             default => null,

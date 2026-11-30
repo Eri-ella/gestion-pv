@@ -67,6 +67,7 @@ Route::middleware(['auth', 'actif'])->group(function () {
         ->middleware('role:administrateur')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/annees/{annee}/courante', 'definirCourante')->name('courante');
+            Route::post('/classes/copier', 'copierClasses')->name('classes.copier');
             Route::post('/{type}', 'store')->name('store');
             Route::delete('/{type}/{id}', 'destroy')->name('destroy');
         });

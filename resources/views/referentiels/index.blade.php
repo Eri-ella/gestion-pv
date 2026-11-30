@@ -1,5 +1,5 @@
 <x-app-layout title="Référentiels">
-    <x-page-header title="Référentiels" subtitle="Années universitaires, départements, filières et niveaux." />
+    <x-page-header title="Référentiels" subtitle="Années universitaires, départements, filières, niveaux et classes." />
 
     @php
         $types = [
@@ -23,10 +23,11 @@
                 'cols' => [['ordre', 'Ordre'], ['libelle', 'Libellé']],
                 'champs' => [['ordre', 'Ordre (1, 2, 3…)', 'number'], ['libelle', 'Libellé (ex. Licence 1)', 'text']],
             ],
+            'classes' => ['titre' => 'Classes'],
         ];
     @endphp
 
-    <div x-data="{ tab: '{{ array_key_first($types) }}' }">
+    <div x-data="{ tab: '{{ $errors->has('annee_universitaire_id') || $errors->has('filiere_id') || $errors->has('niveau_id') || $errors->has('nombre') || $errors->has('source_id') || $errors->has('cible_id') ? 'classes' : array_key_first($types) }}' }">
         <div class="mb-6 flex flex-wrap gap-1 border-b border-line">
             @foreach ($types as $key => $t)
                 <button type="button" @click="tab = '{{ $key }}'"
@@ -36,6 +37,128 @@
         </div>
 
         @foreach ($types as $key => $t)
+            @if ($key === 'classes')
+                <div x-show="tab === '{{ $key }}'" x-cloak class="space-y-6">
+                    <div class="grid gap-6 lg:grid-cols-2">
+                        <x-card class="p-5">
+                            <form method="POST" action="{{ route('referentiels.store', 'classes') }}" class="space-y-3">
+                                @csrf
+                                <h2 class="font-semibold text-slate-900">Ajouter des classes</h2>
+                                <div>
+                                    <x-input-label for="annee_universitaire_id" value="Année universitaire" />
+                                    <x-select id="annee_universitaire_id" name="annee_universitaire_id" class="mt-1 w-full" required>
+                                        <option value="">— Choisir —</option>
+                                        @foreach ($annees as $annee)
+                                            <option value="{{ $annee->id }}" @selected(old('annee_universitaire_id') == $annee->id)>{{ $annee->libelle }}</option>
+                                        @endforeach
+                                    </x-select>
+                                    <x-input-error :messages="$errors->get('annee_universitaire_id')" class="mt-1" />
+                                </div>
+                                <div>
+                                    <x-input-label for="classes_filiere_id" value="Filière" />
+                                    <x-select id="classes_filiere_id" name="filiere_id" class="mt-1 w-full" required>
+                                        <option value="">— Choisir —</option>
+                                        @foreach ($filieres as $filiere)
+                                            <option value="{{ $filiere->id }}" @selected(old('filiere_id') == $filiere->id)>{{ $filiere->code }} — {{ $filiere->libelle }}</option>
+                                        @endforeach
+                                    </x-select>
+                                    <x-input-error :messages="$errors->get('filiere_id')" class="mt-1" />
+                                </div>
+                                <div>
+                                    <x-input-label for="classes_niveau_id" value="Niveau" />
+                                    <x-select id="classes_niveau_id" name="niveau_id" class="mt-1 w-full" required>
+                                        <option value="">— Choisir —</option>
+                                        @foreach ($niveaux as $niveau)
+                                            <option value="{{ $niveau->id }}" @selected(old('niveau_id') == $niveau->id)>{{ $niveau->libelle }}</option>
+                                        @endforeach
+                                    </x-select>
+                                    <x-input-error :messages="$errors->get('niveau_id')" class="mt-1" />
+                                </div>
+                                <div>
+                                    <x-input-label for="nombre" value="Nombre de classes" />
+                                    <x-text-input id="nombre" type="number" name="nombre" :value="old('nombre', 1)" min="1" max="26" class="mt-1 w-full" required />
+                                    <x-input-error :messages="$errors->get('nombre')" class="mt-1" />
+                                    <p class="mt-1 text-xs text-slate-500">3 classes = A, B, C. Les classes déjà existantes sont ignorées.</p>
+                                </div>
+                                <x-btn>Ajouter</x-btn>
+                            </form>
+                        </x-card>
+
+                        <x-card class="p-5">
+                            <form method="POST" action="{{ route('referentiels.classes.copier') }}" class="space-y-3">
+                                @csrf
+                                <h2 class="font-semibold text-slate-900">Reprendre les classes d'une autre année</h2>
+                                <div>
+                                    <x-input-label for="source_id" value="Année source" />
+                                    <x-select id="source_id" name="source_id" class="mt-1 w-full" required>
+                                        <option value="">— Choisir —</option>
+                                        @foreach ($annees as $annee)
+                                            <option value="{{ $annee->id }}" @selected(old('source_id') == $annee->id)>{{ $annee->libelle }}</option>
+                                        @endforeach
+                                    </x-select>
+                                    <x-input-error :messages="$errors->get('source_id')" class="mt-1" />
+                                </div>
+                                <div>
+                                    <x-input-label for="cible_id" value="Année cible" />
+                                    <x-select id="cible_id" name="cible_id" class="mt-1 w-full" required>
+                                        <option value="">— Choisir —</option>
+                                        @foreach ($annees as $annee)
+                                            <option value="{{ $annee->id }}" @selected(old('cible_id') == $annee->id)>{{ $annee->libelle }}</option>
+                                        @endforeach
+                                    </x-select>
+                                    <x-input-error :messages="$errors->get('cible_id')" class="mt-1" />
+                                </div>
+                                <x-btn>Reprendre les classes</x-btn>
+                            </form>
+                        </x-card>
+                    </div>
+
+                    <x-card class="overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-sm">
+                                <thead class="bg-surface text-left text-xs uppercase tracking-wide text-slate-500">
+                                    <tr>
+                                        <th class="px-5 py-3 font-medium">Classe</th>
+                                        <th class="px-5 py-3 text-right font-medium">PV</th>
+                                        <th class="px-5 py-3 text-right font-medium">Étudiants</th>
+                                        <th class="px-5 py-3"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-line">
+                                    @php $groupe = null; @endphp
+                                    @forelse ($classes as $classe)
+                                        @php
+                                            $cle = $classe->annee->libelle.'|'.$classe->niveau->id.'|'.$classe->filiere->id;
+                                        @endphp
+                                        @if ($cle !== $groupe)
+                                            <tr class="bg-surface">
+                                                <td colspan="4" class="px-5 py-2 text-xs font-semibold text-slate-600">
+                                                    {{ $classe->annee->libelle }} · {{ $classe->niveau->libelle }} · {{ $classe->filiere->code }} — {{ $classe->filiere->libelle }}
+                                                </td>
+                                            </tr>
+                                            @php $groupe = $cle; @endphp
+                                        @endif
+                                        <tr>
+                                            <td class="px-5 py-2.5">{{ $classe->filiere->code }} · {{ $classe->niveau->libelle }} · Classe {{ $classe->classe }}</td>
+                                            <td class="px-5 py-2.5 text-right">{{ $classe->pvs_count }}</td>
+                                            <td class="px-5 py-2.5 text-right">{{ $classe->etudiants_count }}</td>
+                                            <td class="px-5 py-2.5 text-right">
+                                                <form method="POST" action="{{ route('referentiels.destroy', ['classes', $classe->id]) }}"
+                                                    onsubmit="return confirm('Supprimer cet élément ? Impossible s’il est déjà utilisé par un PV.')">
+                                                    @csrf @method('DELETE')
+                                                    <button class="text-sm text-danger hover:underline">Supprimer</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="4" class="px-5 py-10 text-center text-slate-500">Aucune classe : ajoutez-en ci-dessus.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </x-card>
+                </div>
+            @else
             <div x-show="tab === '{{ $key }}'" x-cloak class="grid gap-6 lg:grid-cols-3">
                 <x-card class="overflow-hidden lg:col-span-2">
                     <div class="overflow-x-auto">
@@ -114,6 +237,7 @@
                     </form>
                 </x-card>
             </div>
+            @endif
         @endforeach
     </div>
 </x-app-layout>

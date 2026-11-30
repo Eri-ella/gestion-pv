@@ -307,3 +307,55 @@ it('creates the promotion and the PV of a new class on import', function () {
         ->and($promotionB->pv->resultats()->count())->toBe(1)
         ->and($promotionB->id)->not->toBe($c['promotion']->id);
 });
+
+it('creates the classes of a filiere and level in one go', function () {
+    $c = createPvContext('ref-classes');
+
+    $this->actingAs($c['admin'])->post(route('referentiels.store', 'classes'), [
+        'annee_universitaire_id' => $c['annee']->id,
+        'filiere_id' => $c['filiere']->id,
+        'niveau_id' => $c['niveau']->id,
+        'nombre' => 3,
+    ])->assertRedirect();
+
+    expect(Promotion::where('filiere_id', $c['filiere']->id)->orderBy('classe')->pluck('classe')->all())
+        ->toBe(['A', 'B', 'C']);
+
+    $this->get(route('referentiels.index'))
+        ->assertOk()
+        ->assertSee('Ajouter des classes');
+});
+
+it('refuses to delete a class that has a PV, but deletes an empty one', function () {
+    $c = createPvContext('ref-suppr');
+    $vide = Promotion::create([
+        'annee_universitaire_id' => $c['annee']->id,
+        'filiere_id' => $c['filiere']->id,
+        'niveau_id' => $c['niveau']->id,
+        'classe' => 'B',
+    ]);
+
+    $this->actingAs($c['admin']);
+    $this->delete(route('referentiels.destroy', ['classes', $c['promotion']->id]))->assertRedirect();
+    $this->assertDatabaseHas('promotions', ['id' => $c['promotion']->id]);
+
+    $this->delete(route('referentiels.destroy', ['classes', $vide->id]))->assertRedirect();
+    $this->assertDatabaseMissing('promotions', ['id' => $vide->id]);
+});
+
+it('copies the classes of one year to another', function () {
+    $c = createPvContext('ref-copie');
+    $nouvelle = AnneeUniversitaire::create(['libelle' => 'Année copie', 'courante' => false]);
+
+    $this->actingAs($c['admin'])->post(route('referentiels.classes.copier'), [
+        'source_id' => $c['annee']->id,
+        'cible_id' => $nouvelle->id,
+    ])->assertRedirect();
+
+    $this->assertDatabaseHas('promotions', [
+        'annee_universitaire_id' => $nouvelle->id,
+        'filiere_id' => $c['filiere']->id,
+        'niveau_id' => $c['niveau']->id,
+        'classe' => 'A',
+    ]);
+});
