@@ -47,14 +47,20 @@
             <h2 class="mb-4 font-semibold">Taux de réussite par filière et par année</h2>
             <div class="space-y-3">
                 @forelse ($tauxParFiliere as $t)
+                    @php
+                        // Compatible avec des tableaux ou des objets envoyés par le back
+                        $tFiliere = data_get($t, 'filiere');
+                        $tAnnee = data_get($t, 'annee');
+                        $tTaux = (float) data_get($t, 'taux', 0);
+                    @endphp
                     <div>
                         <div class="flex justify-between text-sm">
-                            <span>{{ $t->filiere }} · {{ $t->annee }}</span>
-                            <span class="font-medium">{{ $t->taux }} %</span>
+                            <span>{{ $tFiliere }} · {{ $tAnnee }}</span>
+                            <span class="font-medium">{{ $tTaux }} %</span>
                         </div>
                         <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
-                            <div class="h-full rounded-full {{ $t->taux >= 50 ? 'bg-emerald-500' : 'bg-red-500' }}"
-                                style="width: {{ $t->taux }}%"></div>
+                            <div class="h-full rounded-full {{ $tTaux >= 50 ? 'bg-emerald-500' : 'bg-red-500' }}"
+                                style="width: {{ min(100, max(0, $tTaux)) }}%"></div>
                         </div>
                     </div>
                 @empty
@@ -65,13 +71,21 @@
 
         <div class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="mb-1 font-semibold">PV manquants</h2>
-            <p class="mb-4 text-sm text-slate-500">Promotions sans PV de délibération.</p>
+            <p class="mb-4 text-sm text-slate-500">Promotions sans PV de session normale.</p>
             <ul class="divide-y divide-slate-100">
                 @forelse ($pvManquants as $p)
+                    @php
+                        $pId = data_get($p, 'id');
+                        $pLib = data_get($p, 'libelle')
+                            ?? trim(data_get($p, 'annee.libelle', data_get($p, 'annee', '')) . ' · '
+                                . data_get($p, 'filiere.code', data_get($p, 'filiere', '')) . ' · '
+                                . data_get($p, 'niveau.code', data_get($p, 'niveau', '')) . ' · '
+                                . data_get($p, 'semestre.code', data_get($p, 'semestre', '')), ' ·');
+                    @endphp
                     <li class="flex items-center justify-between py-2 text-sm">
-                        <span>{{ $p->libelle }}</span>
-                        @if (auth()->user()->aRole('administrateur', 'agent_scolarite'))
-                            <a href="{{ route('pvs.create', ['promotion_id' => $p->id]) }}"
+                        <span>{{ $pLib }}</span>
+                        @if ($pId && auth()->user()->aRole('administrateur', 'agent_scolarite'))
+                            <a href="{{ route('pvs.create', ['promotion_id' => $pId]) }}"
                                 class="text-indigo-600 hover:underline">Ajouter</a>
                         @endif
                     </li>
